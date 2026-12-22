@@ -652,7 +652,11 @@ export class Game {
     // refreshShadows / live movement in World.update). Otherwise Three.js
     // reuses the cached shadow maps — identical pixels, no re-render cost.
     this.r.shadowMap.needsUpdate = this.world.shadowPending();
-    this.post.render(this.scene, this.cam, l);
+    // Reflections cost a second full render: skip when the env has no wet
+    // mirror factor, and while paused (the scene is frozen, last frame's
+    // reflection texture stays valid). The governor's own ease() flag is
+    // still honoured inside Post.
+    this.post.render(this.scene, this.cam, l, e.mirror > 0.001 && !this.shown.paused);
   }
 
   /* -------------------------------------------------------------- menu */

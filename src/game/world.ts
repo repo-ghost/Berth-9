@@ -1277,24 +1277,40 @@ export class World {
     const tint = new THREE.Color();
     for (const [key, { m, tint: t }] of this.slots) {
       const [shape, l] = key.split("|");
-      const mesh = new THREE.InstancedMesh(shapes[shape], mats[+l], m.length);
+      // One InstancedMesh per map cell: same geometry/material/instances,
+      // but each cell's bounding sphere lets frustum culling skip the
+      // containers behind the camera instead of drawing every instance.
+      const cells = new Map<string, number[]>();
       m.forEach((q, i) => {
-        mesh.setMatrixAt(i, q);
-        mesh.setColorAt(i, tint.setRGB(t[i], t[i], t[i] * 0.99));
+        const k = `${Math.floor(q.elements[12] / 16)},${Math.floor(q.elements[14] / 16)}`;
+        let list = cells.get(k);
+        if (!list) cells.set(k, (list = []));
+        list.push(i);
       });
-      mesh.castShadow = shape !== "far";
-      mesh.receiveShadow = shape !== "far";
-      mesh.computeBoundingSphere();
-      this.group.add(mesh);
+      for (const list of cells.values()) {
+        const mesh = new THREE.InstancedMesh(shapes[shape], mats[+l], list.length);
+        list.forEach((src, i) => {
+          mesh.setMatrixAt(i, m[src]);
+          mesh.setColorAt(i, tint.setRGB(t[src], t[src], t[src] * 0.99));
+        });
+        mesh.castShadow = shape !== "far";
+        mesh.receiveShadow = shape !== "far";
+        mesh.computeBoundingSphere();
+        this.group.add(mesh);
+      }
     }
   }
 
   private props() {
     const { solid, metal, stone } = this.batches;
     const add = (b: Batch, m: THREE.Material) => {
-      const mesh = new THREE.Mesh(b.build(), m);
-      mesh.castShadow = mesh.receiveShadow = true;
-      this.group.add(mesh);
+      // Chunked: identical triangles/materials, tight per-chunk bounds so
+      // off-screen yard sections are frustum-culled instead of always drawn.
+      for (const g of b.buildChunked(16)) {
+        const mesh = new THREE.Mesh(g, m);
+        mesh.castShadow = mesh.receiveShadow = true;
+        this.group.add(mesh);
+      }
     };
     add(solid, weathered({ vertexColors: true, roughness: 0.7, metalness: 0.02 }, { grime: 0.7, bump: 0.25 }));
     add(metal, weathered({ vertexColors: true, roughness: 0.46, metalness: 0.55 }, { grime: 0.75, bump: 0.18 }));
