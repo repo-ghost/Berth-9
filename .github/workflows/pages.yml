@@ -31,6 +31,9 @@ jobs:
         run: npm run build
       - name: Configure Pages
         uses: actions/configure-pages@v5
+        with:
+          # create the Pages site (source: GitHub Actions) if it does not exist yet
+          enablement: true
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
