@@ -1,0 +1,13 @@
+Content depth: one map, two player weapons, four enemy types. After level 5 it's the same environments with bigger numbers — no new maps, missions, story beats, or boss fights. It can get repetitive.
+
+AI is smartish, not tactical: no coordinated squads/flanking/suppression tactics — soldiers individually pathfind, aim probabilistically, and shoot in bursts. Predictable once you learn it.
+
+Progression is thin: 8 simple stat upgrades, no attachments, shop, or loot variety. Score is a local "best" only.
+
+No multiplayer, accounts, cloud saves, or leaderboards — saves live in your browser's localStorage (lost in private mode). Your score can't be compared with anyone.
+
+Performance floor: needs WebGL 2 and a reasonably capable GPU; weak phones get dropped resolution/reflections/shadows. Changing graphics quality rebuilds the whole game.
+
+Controls/accessibility gaps: fixed key bindings (no remapping), no gamepad support, no FOV slider, no colorblind options. Touch works, but aiming on a small screen vs. a mouse is a real handicap.
+
+Procedural everything has a ceiling: the synthesized gunshots and procedural soldier animation/textures are impressive for code, but they read "stylized" next to recorded audio and hand-modeled assets.
