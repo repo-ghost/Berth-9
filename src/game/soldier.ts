@@ -370,6 +370,8 @@ export interface Wardrobe {
   /** riot shield carried by shield bearers */
   shield: THREE.BufferGeometry;
   shieldMat: THREE.MeshStandardMaterial;
+  /** sidearm drawn by legged soldiers fighting from the ground */
+  pistol: THREE.BufferGeometry;
 }
 
 /** Sculpts every outfit up front. Takes a moment, so it reports back between them. */
@@ -397,6 +399,7 @@ export async function buildWardrobe(fine: boolean, tick: () => Promise<void>): P
     metal: enemyGunMaterial(),
     shield: new THREE.BoxGeometry(0.62, 1.1, 0.045),
     shieldMat: new THREE.MeshStandardMaterial({ color: 0x17191c, roughness: 0.7, metalness: 0.15 }),
+    pistol: buildEnemyRifle("pistol"),
   };
 }
 
@@ -455,6 +458,8 @@ export interface Motion {
   pitch: number;
   /** 0 standing, 1 kneeling */
   crouch: number;
+  /** 0 upright, 1 knocked down seated (legged, fighting from the ground) */
+  downed: number;
   /** 0 weapon lowered, 1 shouldered */
   aim: number;
   kick: number;
@@ -462,7 +467,7 @@ export interface Motion {
   jolt: THREE.Vector3;
 }
 
-export type HitZone = "head" | "body" | "limb";
+export type HitZone = "head" | "body" | "limb" | "legs";
 
 const RAG_LINKS: [number, number, number][] = [];
 {
@@ -492,6 +497,8 @@ export class Soldier {
   readonly chest = v();
   kind: EnemyKind = "rifle";
   limp = false;
+  /** true while fighting with the sidearm (legged/down) */
+  sidearm = false;
   private bones: THREE.Bone[] = [];
   private phase = Math.random();
   private size = 1;
@@ -544,6 +551,7 @@ export class Soldier {
 
   outfit(kind: EnemyKind) {
     this.kind = kind;
+    this.sidearm = false;
     this.body.geometry = this.w.bodies[kind];
     this.gun.geometry = this.w.guns[kind];
     this.size = kind === "heavy" ? 1.09 : kind === "rusher" ? 0.98 : kind === "shield" ? 1.03 : 1;
@@ -554,7 +562,14 @@ export class Soldier {
 
   show(on: boolean) {
     this.body.visible = this.gun.visible = on;
-    this.shield.visible = on && this.kind === "shield" && !this.limp;
+    this.shield.visible = on && this.kind === "shield" && !this.limp && !this.sidearm;
+  }
+
+  /** Draws (or holsters) the sidearm; a legged shield bearer drops the plate. */
+  armPistol(on: boolean) {
+    this.sidearm = on;
+    this.gun.geometry = on ? this.w.pistol : this.w.guns[this.kind];
+    if (on) this.shield.visible = false;
   }
 
   /** Swaps to the lighter mesh when far from the eye. */
@@ -587,7 +602,9 @@ export class Soldier {
     const mz = speed > 0.05 ? vel.z / speed : 0;
 
     const bob = Math.cos(this.phase * TAU * 2) * lerp(0.014, 0.036, run) * move;
-    const h = (lerp(0.94, 0.56, crouch) - move * 0.05 * (1 - crouch) - run * 0.03 + bob) * s;
+    // knocked down: pelvis drops to sitting height on the ground
+    const baseH = lerp(lerp(0.94, 0.56, crouch), 0.32, m.downed);
+    const h = (baseH - move * 0.05 * (1 - crouch) - run * 0.03 + bob) * s;
     const P = this.pelvis.set(pos.x, pos.y + h, pos.z).addScaledVector(hf, -0.09 * crouch * s).addScaledVector(m.jolt, 0.35);
     const J = this.j;
     J[0].copy(P).addScaledVector(hr, -0.095 * s);
@@ -618,14 +635,22 @@ export class Soldier {
       f.addScaledVector(hr, side * lerp(0.115, 0.09, run) * s).addScaledVector(hf, plant * s);
       f.x += mx * along * move;
       f.z += mz * along * move;
+      if (m.downed > 0) {
+        // seated: legs stretched forward, feet flat on the ground
+        const seat = v().copy(m.pos).addScaledVector(hf, 0.55 * s).addScaledVector(hr, side * 0.22 * s);
+        seat.y = m.pos.y + 0.06 * s;
+        f.lerp(seat, m.downed);
+        toe[i] = lerp(toe[i], 0.12, m.downed);
+      }
     }
     for (const i of [0, 1]) {
       const side = i ? 1 : -1;
       const pole = v().copy(hf).addScaledVector(hr, side * lerp(0.16, 0.34, crouch));
+      if (m.downed > 0) pole.lerp(v().copy(hf).addScaledVector(Y, 0.35).normalize(), m.downed);
       solve(J[HIP[i]], J[ANKLE[i]], THIGH_L * s, SHIN_L * s, pole, J[KNEE[i]]);
     }
 
-    const lean = 0.07 + run * 0.24 + crouch * 0.24 + aim * 0.07;
+    const lean = (0.07 + run * 0.24 + crouch * 0.24 + aim * 0.07) * (1 - m.downed * 0.75);
     const up = this.up.set(0, Math.cos(lean), 0).addScaledVector(hf.clone().set(fx, 0, fz), Math.sin(lean)).normalize();
     const C = this.chest.copy(P).addScaledVector(up, 0.505 * s).add(m.jolt);
     const by = yaw - (0.1 + aim * 0.5) + Math.sin(this.phase * TAU) * 0.13 * run;
@@ -688,7 +713,7 @@ export class Soldier {
       frameXY(b[FOOT[i]].matrixWorld, J[ANKLE[i]], hr, fu, s);
     }
     // riot shield rides in front of the chest, top tilted back a touch
-    if (this.shield.visible) {
+    if (this.shield.visible && !m.downed) {
       const c = v().copy(C).addScaledVector(hf, 0.5 * s).addScaledVector(hr, -0.06 * s);
       c.y = m.pos.y + (0.82 - crouch * 0.12) * s;
       const su = v().copy(up).addScaledVector(hf, -0.16).normalize();
@@ -706,7 +731,7 @@ export class Soldier {
     m.scale(v().set(s, s, s));
     m.setPosition(o);
     this.gun.matrixWorldNeedsUpdate = true;
-    const len = this.kind === "marksman" ? 0.69 : this.kind === "rusher" ? 0.48 : 0.53;
+    const len = this.sidearm ? 0.26 : this.kind === "marksman" ? 0.69 : this.kind === "rusher" ? 0.48 : 0.53;
     this.muzzle.copy(o).addScaledVector(dir, len * s).addScaledVector(y, 0.048 * s);
   }
 
@@ -744,8 +769,8 @@ export class Soldier {
     cap(this.pelvis, this.chest, 0.195, "body", SHOULDER[0]);
     cap(J[6], J[7], 0.105, "body", SHOULDER[1]);
     for (const i of [0, 1]) {
-      cap(J[HIP[i]], J[KNEE[i]], 0.092, "limb", KNEE[i]);
-      cap(J[KNEE[i]], J[ANKLE[i]], 0.078, "limb", ANKLE[i]);
+      cap(J[HIP[i]], J[KNEE[i]], 0.092, "legs", KNEE[i]);
+      cap(J[KNEE[i]], J[ANKLE[i]], 0.078, "legs", ANKLE[i]);
       cap(J[SHOULDER[i]], J[ELBOW[i]], 0.068, "limb", ELBOW[i]);
       cap(J[ELBOW[i]], J[HAND[i]], 0.062, "limb", HAND[i]);
     }
