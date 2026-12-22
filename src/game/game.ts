@@ -1078,14 +1078,15 @@ export class Game {
     fx.update(dt);
     world.update(dt, this.eye, true);
 
-    // Health trickles back only after 5 quiet seconds (any hit restarts the
-    // clock via hurt()): a slow ease-in while the wound settles, steadier in
-    // the middle, tapering near full — recovery you can feel, not a snap to 100.
+    // Health creeps back only after 6 quiet seconds (any hit restarts the
+    // clock via hurt()): a slow ease-in, a modest mid-recovery rate, and a
+    // long taper near full — enemy chips are 1-4 hp, so anything faster than
+    // ~9 hp/s would erase a burst before the fight is even over.
     p.sinceHurt += dt;
-    if (live && p.sinceHurt > 5 && p.hp < this.maxHp) {
+    if (live && p.sinceHurt > 6 && p.hp < this.maxHp) {
       const missing = 1 - p.hp / this.maxHp;
-      const ramp = clamp((p.sinceHurt - 5) / 1.5, 0, 1);
-      const rate = (6 + 15 * missing) * (0.3 + 0.7 * ramp);
+      const ramp = clamp((p.sinceHurt - 6) / 2, 0, 1);
+      const rate = (2 + 7 * missing) * (0.25 + 0.75 * ramp);
       p.hp = Math.min(this.maxHp, p.hp + rate * dt);
     }
     const frail = clamp(1 - p.hp / (this.maxHp * 0.5), 0, 1);
