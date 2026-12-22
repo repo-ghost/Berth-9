@@ -6,6 +6,6 @@ Progression is thin: 8 simple stat upgrades, no attachments, shop, or loot varie
 
 No multiplayer, accounts, cloud saves, or leaderboards — saves live in your browser's localStorage (lost in private mode). Your score can't be compared with anyone.
 
-Controls/accessibility gaps: fixed key bindings (no remapping), no gamepad support, no FOV slider, no colorblind options. Touch works, but aiming on a small screen vs. a mouse is a real handicap.
+Controls/accessibility gaps: fixed key bindings (no remapping), no FOV slider, no colorblind options. Touch works, but aiming on a small screen vs. a mouse is a real handicap.
 
 Procedural everything has a ceiling: the synthesized gunshots and procedural soldier animation/textures are impressive for code, but they read "stylized" next to recorded audio and hand-modeled assets.
