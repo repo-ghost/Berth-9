@@ -3,6 +3,7 @@ import type { Game } from "../game/game";
 import { LEVELS } from "../game/levels";
 import { cn } from "../utils/cn";
 import { Button, number, useGame } from "./bits";
+import { lockPhoneLandscape } from "./phone";
 
 /** Length of the night shown on the timeline, hours from 18:00. */
 const NIGHT = 12.5;
@@ -22,7 +23,10 @@ export function Menu({ game, busy, onSheet }: { game: Game; busy: boolean; onShe
         game.pick(n);
         // keep focus and choice together when the timeline has focus
         if (document.activeElement?.getAttribute("role") === "radio") document.getElementById(`hour-${n}`)?.focus();
-      } else if (e.key === "Enter" && document.activeElement === document.body) game.begin(picked);
+      } else if (e.key === "Enter" && document.activeElement === document.body) {
+        void lockPhoneLandscape(true);
+        game.begin(picked);
+      }
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
@@ -42,7 +46,7 @@ export function Menu({ game, busy, onSheet }: { game: Game; busy: boolean; onShe
           <h1 className="text-[min(15.5vw,25vh,9.5rem)] leading-[0.86] font-extrabold tracking-[-0.02em] font-stretch-expanded">Berth 9</h1>
           <p className="mt-[min(20px,3vh)] max-w-md text-xl leading-snug font-medium text-balance [@media(max-height:480px)]:text-base">Hold the container terminal from dusk to dawn. Every hour, more of them come.</p>
           <div className="mt-[min(32px,5vh)] flex flex-wrap gap-1.5">
-            <Button game={game} look="solid" className="min-h-14 px-8 text-2xl font-bold [text-shadow:none]" onClick={() => game.begin(picked)}>
+            <Button game={game} look="solid" className="min-h-14 px-8 text-2xl font-bold [text-shadow:none]" onClick={() => { void lockPhoneLandscape(true); game.begin(picked); }}>
               Start level {picked}
             </Button>
             <Button game={game} className="min-h-14 px-6 text-xl" onClick={() => onSheet("controls")}>

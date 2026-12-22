@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Game } from "./game/game";
 import { load, store, type Settings } from "./game/save";
-import { useGame } from "./ui/bits";
+import { Icon, useGame } from "./ui/bits";
+import { isPhone, lockPhoneLandscape } from "./ui/phone";
 import { Hud } from "./ui/Hud";
 import { Menu } from "./ui/Menu";
 import { Cleared, ControlsSheet, Down, Pause, SettingsSheet } from "./ui/Panels";
@@ -95,9 +96,23 @@ export default function App() {
     game?.tune(s);
   };
 
+  // Phones: the first tap anywhere is our one browser-allowed moment to go
+  // fullscreen + landscape (the Play button re-arms it). No-op on desktop.
+  useEffect(() => {
+    const go = () => void lockPhoneLandscape();
+    window.addEventListener("pointerdown", go, { once: true });
+    return () => window.removeEventListener("pointerdown", go);
+  }, []);
+
   return (
     <div className="fixed inset-0 overflow-hidden bg-ink">
       <div ref={host} className="absolute inset-0 touch-none" />
+      {isPhone() && (
+        <div className="pointer-events-none absolute top-[max(10px,env(safe-area-inset-top))] left-1/2 z-40 hidden -translate-x-1/2 items-center gap-2 rounded-full border border-bone/25 bg-ink/70 px-4 py-2 text-sm font-semibold text-bone shadow-lg portrait:flex">
+          <Icon name="rotate" className="size-5 text-paint" />
+          Rotate your phone
+        </div>
+      )}
       {failed ? (
         <Trouble text="This game needs WebGL 2, and this browser has it switched off or does not support it. Try a current version of Chrome, Edge, Firefox or Safari." />
       ) : game ? (

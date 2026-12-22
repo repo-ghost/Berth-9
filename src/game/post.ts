@@ -310,8 +310,11 @@ export class Post {
   render(scene: THREE.Scene, cam: THREE.PerspectiveCamera, look: Look) {
     const r = this.r;
     r.autoClear = false;
-    r.shadowMap.autoUpdate = false;
-    r.shadowMap.needsUpdate = true;
+    // Shadow maps are NOT force-refreshed here anymore: the game sets
+    // shadowMap.needsUpdate from the World's dirty flags (sun flagged while
+    // the live sim runs, lamps flagged selectively), so frames where no
+    // caster moved — pause screens, frozen scenes — reuse the cached maps
+    // bit-for-bit instead of re-rendering every shadow light.
     this.mirror(scene, cam);
     r.setRenderTarget(this.rt);
     r.clear();

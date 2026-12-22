@@ -1729,6 +1729,7 @@ export class World {
   private lighting() {
     const s = this.sun;
     s.castShadow = true;
+    s.shadow.autoUpdate = false; // manual: flagged in update() while live, and by apply()/refreshShadows()
     const n = this.quality === "high" ? 3072 : this.quality === "medium" ? 2048 : 1024;
     s.shadow.mapSize.set(n, n);
     const c = s.shadow.camera;
@@ -1807,8 +1808,19 @@ export class World {
     this.sun.shadow.needsUpdate = true;
   }
 
+  /** True when any shadow light has been flagged since the last shadow render. */
+  shadowPending() {
+    if (this.sun.shadow.needsUpdate) return true;
+    for (const l of this.lamps) if (l.light.shadow.needsUpdate) return true;
+    return false;
+  }
+
   update(dt: number, eye: THREE.Vector3, live: boolean) {
     const e = this.env;
+    // The live sim may have moved shadow casters (soldiers, ragdolls), so the
+    // sun map must refresh. When paused the sim does not step and update()
+    // is not called: nothing moved, the cached sun map is reused exactly.
+    if (live) this.sun.shadow.needsUpdate = true;
     U.uTime.value += dt;
     const t = U.uTime.value;
     if (e.storm > 0) {
