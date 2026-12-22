@@ -57,19 +57,24 @@ interface Outfit {
   gear: string;
   hat: string;
   camoTop: boolean;
-  headgear: "helmet" | "hood" | "visor" | "cap" | "beret";
+  headgear: "helmet" | "hood" | "visor" | "cap" | "beret" | "balaclava";
   heavy: boolean;
+  /** width multiplier baked into the torso/limb geometry — each kind has its own build */
+  bulk: number;
 }
 
 const OUTFITS: Record<EnemyKind, Outfit> = {
-  rifle: { top: "#5f6158", legs: "#6b6a56", gear: "#34372f", hat: "#45493c", camoTop: true, headgear: "helmet", heavy: false },
-  rusher: { top: "#6d5a48", legs: "#3e444c", gear: "#25272a", hat: "#33363a", camoTop: false, headgear: "hood", heavy: false },
-  marksman: { top: "#77765c", legs: "#77765c", gear: "#4d4a39", hat: "#5f5c46", camoTop: true, headgear: "helmet", heavy: false },
-  heavy: { top: "#33373a", legs: "#33373a", gear: "#4a4d49", hat: "#3a3d3b", camoTop: false, headgear: "visor", heavy: true },
-  shield: { top: "#3d4145", legs: "#2e3236", gear: "#22262a", hat: "#26292d", camoTop: false, headgear: "visor", heavy: true },
-  grenadier: { top: "#6b6c4b", legs: "#55573f", gear: "#3b3a2a", hat: "#4c4d36", camoTop: true, headgear: "cap", heavy: false },
-  officer: { top: "#31363f", legs: "#22262d", gear: "#191b1f", hat: "#701d24", camoTop: false, headgear: "beret", heavy: false },
-  pointman: { top: "#7a5636", legs: "#3f3a33", gear: "#2a2723", hat: "#54432e", camoTop: false, headgear: "cap", heavy: false },
+  // terminal worker: hi-vis torso, orange hard hat, slim build
+  rifle: { top: "#e8b71a", legs: "#46403a", gear: "#3a3a36", hat: "#e07b26", camoTop: false, headgear: "helmet", heavy: false, bulk: 0.92 },
+  // brawler: maroon hoodie, short and stocky
+  rusher: { top: "#7e2f22", legs: "#2c2824", gear: "#1e1e1e", hat: "#3a2a26", camoTop: false, headgear: "hood", heavy: false, bulk: 1.12 },
+  // stalker: slate long coat, balaclava, tall and thin
+  marksman: { top: "#3a4250", legs: "#2f343c", gear: "#22262c", hat: "#22252a", camoTop: false, headgear: "balaclava", heavy: false, bulk: 0.94 },
+  heavy: { top: "#2f3336", legs: "#2f3336", gear: "#454947", hat: "#383b39", camoTop: false, headgear: "visor", heavy: true, bulk: 1.18 },
+  shield: { top: "#394047", legs: "#2c3136", gear: "#20242a", hat: "#23262b", camoTop: false, headgear: "visor", heavy: true, bulk: 1.12 },
+  grenadier: { top: "#6b6c4b", legs: "#55573f", gear: "#3b3a2a", hat: "#4c4d36", camoTop: true, headgear: "cap", heavy: false, bulk: 1.04 },
+  officer: { top: "#31363f", legs: "#22262d", gear: "#191b1f", hat: "#701d24", camoTop: false, headgear: "beret", heavy: false, bulk: 0.96 },
+  pointman: { top: "#7a5636", legs: "#3f3a33", gear: "#2a2723", hat: "#54432e", camoTop: false, headgear: "cap", heavy: false, bulk: 0.95 },
 };
 
 interface Part {
@@ -192,6 +197,12 @@ function sculpt() {
   beret.ell([0.012, 1.8, 0.012], [0.118, 0.042, 0.12], { bone: HEAD, k: 0.01 });
   beret.cone([0.03, 1.836, -0.02], [0.035, 1.87, -0.03], 0.012, 0.009, { bone: HEAD, k: 0.004 });
   beret.box([0, 1.68, 0], [0.2, 0.086, 0.2], 0.01, { bone: HEAD, k: 0.008, cut: true, rot: [-0.1, 0, 0] });
+
+  // balaclava: full face cover with eye holes cut back to the face underneath
+  const balaclava = new Sdf();
+  balaclava.ell([0, 1.685, 0.006], [0.088, 0.118, 0.106], { bone: HEAD, k: 0.03 });
+  balaclava.ell([0, 1.548, 0.002], [0.09, 0.046, 0.088], { bone: CHEST, k: 0.05 });
+  for (const m of [-1, 1]) balaclava.ell([m * 0.038, 1.7, -0.09], [0.02, 0.014, 0.02], { bone: HEAD, k: 0.012, cut: true });
   const armour = new Sdf();
   for (const s of [0, 1]) {
     const m = s ? 1 : -1;
@@ -224,7 +235,7 @@ function sculpt() {
     [-x, y0, z0],
     [x, y1, z1],
   ];
-  const parts = { body, gear, head, goggles, helmet, hood, visor, cap, beret, armour, ends };
+  const parts = { body, gear, head, goggles, helmet, hood, visor, cap, beret, balaclava, armour, ends };
   const areas: Record<keyof typeof parts, [V3, V3]> = {
     body: box(0.12, 1.66, 0.6, -0.2, 0.24),
     gear: box(0.38, 1.7, 0.28, -0.22, 0.27),
@@ -235,6 +246,7 @@ function sculpt() {
     visor: box(1.56, 1.86, 0.15, -0.17, 0.18),
     cap: box(1.6, 1.88, 0.15, -0.28, 0.18),
     beret: box(1.72, 1.9, 0.17, -0.18, 0.18),
+    balaclava: box(1.44, 1.86, 0.14, -0.17, 0.17),
     armour: box(0.3, 1.62, 0.38, -0.2, 0.16),
     ends: box(-0.02, 1.16, 0.62, -0.25, 0.14),
   };
@@ -254,14 +266,16 @@ function dress(c: number) {
     visor: { cell: 0.014 * c, sigma: 0.01 },
     cap: { cell: 0.0135 * c, sigma: 0.01 },
     beret: { cell: 0.0135 * c, sigma: 0.01 },
+    balaclava: { cell: 0.0135 * c, sigma: 0.01 },
     armour: { cell: 0.018 * c, sigma: 0.008 },
     ends: { cell: 0.017 * c, sigma: 0.012 },
   };
   type Key = keyof typeof parts;
-  const cache = new Map<Key, Baked>();
+  const cache = new Map<string, Baked>();
   const field = (x: number, y: number, z: number) => Math.min(parts.body.d(x, y, z), parts.gear.d(x, y, z), parts.head.d(x, y, z), parts.ends.d(x, y, z));
-  const bake = (key: Key): Baked => {
-    const hit = cache.get(key);
+  const bake = (key: Key, bulk: number): Baked => {
+    const cacheKey = key + "@" + bulk;
+    const hit = cache.get(cacheKey);
     if (hit) return hit;
     const sdf = parts[key];
     const { cell, sigma } = spec[key];
@@ -295,8 +309,25 @@ function dress(c: number) {
       }
       for (let j = 0; j < 4; j++) weight[i * 4 + j] /= total || 1;
     }
+    // Widen only the torso/limb parts; heads keep their size so a bulky build
+    // still reads as a head on shoulders. Weights were computed above in
+    // unscaled space, so skinning is untouched.
+    const bx = key === "body" || key === "gear" || key === "ends" || key === "armour" ? bulk : 1;
+    if (bx !== 1) {
+      for (let i = 0; i < m.count; i++) {
+        m.pos[i * 3] *= bx;
+        m.pos[i * 3 + 2] *= bx;
+        const nx = m.nrm[i * 3];
+        const ny = m.nrm[i * 3 + 1];
+        const nz = m.nrm[i * 3 + 2];
+        const il = 1 / Math.hypot(nx / bx, ny, nz / bx);
+        m.nrm[i * 3] = (nx / bx) * il;
+        m.nrm[i * 3 + 1] = ny * il;
+        m.nrm[i * 3 + 2] = (nz / bx) * il;
+      }
+    }
     const out = { pos: m.pos, nrm: m.nrm, idx: m.idx, ao, bone, weight, part: null as unknown as Part };
-    cache.set(key, out);
+    cache.set(cacheKey, out);
     return out;
   };
 
@@ -308,6 +339,7 @@ function dress(c: number) {
     if (o.headgear === "visor") list.push("visor");
     if (o.headgear === "cap") list.push("cap", "goggles");
     if (o.headgear === "beret") list.push("beret", "goggles");
+    if (o.headgear === "balaclava") list.push("balaclava");
     if (o.heavy) list.push("armour");
     const pos: number[] = [];
     const nrm: number[] = [];
@@ -317,7 +349,7 @@ function dress(c: number) {
     const idx: number[] = [];
     const C = new THREE.Color();
     for (const key of list) {
-      const b = bake(key);
+      const b = bake(key, o.bulk);
       const base = pos.length / 3;
       for (let i = 0; i < b.ao.length; i++) {
         const [x, y, z] = [b.pos[i * 3], b.pos[i * 3 + 1], b.pos[i * 3 + 2]];
@@ -356,6 +388,9 @@ function dress(c: number) {
         } else if (key === "beret") {
           tone = o.hat;
           finish = 0.75;
+        } else if (key === "balaclava") {
+          tone = o.hat;
+          finish = 0.7;
         } else if (key === "armour") {
           tone = "#434743";
           finish = 0.3;
@@ -533,6 +568,7 @@ export class Soldier {
   private bones: THREE.Bone[] = [];
   private phase = Math.random();
   private size = 1;
+  private bulk = 1;
   private clothMat: THREE.MeshStandardMaterial;
   private prev = Array.from({ length: JOINTS }, v);
   private rod = [v(), v(), v(), v()];
@@ -587,8 +623,9 @@ export class Soldier {
     this.sidearm = false;
     this.body.geometry = this.w.bodies[kind];
     this.gun.geometry = this.w.guns[kind];
-    const base = kind === "heavy" ? 1.09 : kind === "rusher" ? 0.98 : kind === "shield" ? 1.03 : kind === "officer" ? 1.01 : kind === "pointman" ? 0.97 : 1;
+    const base = kind === "heavy" ? 1.09 : kind === "rusher" ? 0.94 : kind === "shield" ? 1.03 : kind === "officer" ? 1.01 : kind === "pointman" ? 0.97 : kind === "marksman" ? 1.06 : 1;
     this.size = base * rand(0.965, 1.045);
+    this.bulk = OUTFITS[kind].bulk;
     this.clothMat.color.setRGB(rand(0.86, 1.04), rand(0.88, 1.02), rand(0.86, 1.05));
     this.limp = false;
     this.still = 0;
@@ -780,6 +817,7 @@ export class Soldier {
   hit(o: THREE.Vector3, d: THREE.Vector3, max: number): { t: number; zone: HitZone; joint: number } | null {
     const J = this.j;
     const s = this.size;
+    const rb = this.bulk;
     const c = this.pelvis;
     const px = c.x - o.x;
     const py = c.y - o.y;
@@ -801,13 +839,14 @@ export class Soldier {
     const top = v().copy(J[SKULL]);
     top.y += 0.045 * s;
     cap(J[SKULL], top, 0.128, "head", SKULL);
-    cap(this.pelvis, this.chest, 0.195, "body", SHOULDER[0]);
-    cap(J[6], J[7], 0.105, "body", SHOULDER[1]);
+    // torso and limbs widen with the baked bulk; the head stays the same size
+    cap(this.pelvis, this.chest, 0.195 * rb, "body", SHOULDER[0]);
+    cap(J[6], J[7], 0.105 * rb, "body", SHOULDER[1]);
     for (const i of [0, 1]) {
-      cap(J[HIP[i]], J[KNEE[i]], 0.092, "legs", KNEE[i]);
-      cap(J[KNEE[i]], J[ANKLE[i]], 0.078, "legs", ANKLE[i]);
-      cap(J[SHOULDER[i]], J[ELBOW[i]], 0.068, "limb", ELBOW[i]);
-      cap(J[ELBOW[i]], J[HAND[i]], 0.062, "limb", HAND[i]);
+      cap(J[HIP[i]], J[KNEE[i]], 0.092 * rb, "legs", KNEE[i]);
+      cap(J[KNEE[i]], J[ANKLE[i]], 0.078 * rb, "legs", ANKLE[i]);
+      cap(J[SHOULDER[i]], J[ELBOW[i]], 0.068 * rb, "limb", ELBOW[i]);
+      cap(J[ELBOW[i]], J[HAND[i]], 0.062 * rb, "limb", HAND[i]);
     }
     return zone ? { t, zone, joint } : null;
   }

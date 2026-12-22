@@ -127,7 +127,7 @@ const NIGHT: Level[] = [
     name: "Last Light",
     clock: "18:40",
     hour: 0.67,
-    brief: "Dusk over the terminal. A few riflemen, spread thin.",
+    brief: "Dusk over the terminal. A few terminal workers with carbines, spread thin.",
     total: 10,
     crowd: 3,
     shooters: 2,
