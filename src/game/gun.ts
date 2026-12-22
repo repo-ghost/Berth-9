@@ -392,11 +392,11 @@ export function buildPistol(): Weapon {
 }
 
 /** Rifle carried by the enemy: curved magazine, timber furniture, one merged mesh. Metres, grip at the origin. */
-export function buildEnemyRifle(kind: "rifle" | "shotgun" | "long" | "lmg" | "pistol") {
+export function buildEnemyRifle(kind: "rifle" | "shotgun" | "long" | "lmg" | "pistol" | "launcher" | "smg") {
   const b = new Batch();
   b.origin = new THREE.Matrix4().makeScale(MM, MM, MM);
   const steel = 0x1c1d1f;
-  const wood = kind === "rifle" ? 0x4a2c18 : 0x17181a;
+  const wood = kind === "rifle" || kind === "launcher" || kind === "smg" ? 0x4a2c18 : 0x17181a;
   const add = (p: V2[], half: number, c: number, col: number) => b.add(prism(p, half, c), col);
   const tube = (r: number, f0: number, f1: number, u: number, col: number) => b.add(lathe([[0, f0], [r, f0], [r, f1], [0, f1]], 10, 0), col, at(0, u, 0));
   if (kind === "pistol") {
@@ -405,6 +405,32 @@ export function buildEnemyRifle(kind: "rifle" | "shotgun" | "long" | "lmg" | "pi
     add([[-25, 20], [-55, 18], [-70, -74], [-38, -80]], 10, 3, 0x1c1a17);
     tube(6, 120, 205, 40, steel);
     b.box(8, 12, 8, 0, 66, -150, steel);
+    return b.build(true);
+  }
+  if (kind === "launcher") {
+    // underslung grenade tube on a timber-stocked frame: fat barrel, drum feed
+    add([[-60, 26], [-60, 62], [180, 66], [180, 30]], 16, 3, steel);
+    add([[-20, 26], [-56, 26], [-76, -78], [-44, -84]], 14, 4, wood);
+    add([[-58, 34], [-58, 56], [-290, 42], [-296, -62], [-268, -64], [-196, 8]], 16, 4, wood);
+    tube(21, 150, 430, 48, 0x2c2d30);
+    tube(24, 430, 460, 48, 0x1a1b1d);
+    // drum magazine under the tube: disc with a vertical axis
+    b.add(lathe([[0, 0], [33, 0], [36, 6], [36, 56], [33, 62], [0, 62]], 16, 0), 0x2c3022, at(0, -32, -118, Math.PI / 2, 0, 0));
+    // ladder sight: front post and rear notch on the tube
+    tube(3.5, 150, 430, 74, steel);
+    b.box(6, 12, 4, 0, 74, -404, steel);
+    b.box(14, 10, 4, 0, 72, -170, steel);
+    return b.build(true);
+  }
+  if (kind === "smg") {
+    // compact SMG: stick magazine, suppressor, short timber stock
+    add([[-56, 24], [-56, 60], [150, 64], [150, 28]], 15, 3, steel);
+    add([[-18, 24], [-52, 24], [-70, -76], [-42, -82]], 13, 4, wood);
+    add([[-56, 32], [-56, 52], [-238, 40], [-244, -56], [-218, -58], [-192, 8]], 15, 4, wood);
+    tube(9, 140, 380, 44, steel);
+    tube(15, 380, 445, 44, 0x1a1b1d);
+    add([[36, 28], [52, 28], [58, -128], [38, -134], [30, -52]], 11, 2, 0x26231f);
+    b.box(8, 22, 6, 0, 66, -136, steel);
     return b.build(true);
   }
   const len = kind === "long" ? 640 : kind === "shotgun" ? 430 : 480;

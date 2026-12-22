@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { buildEnemyRifle, enemyGunMaterial } from "./gun";
 import type { EnemyKind } from "./levels";
 import { cloth } from "./materials";
-import { clamp, lerp, smooth, TAU } from "./math";
+import { clamp, lerp, rand, smooth, TAU } from "./math";
 import type { Physics } from "./physics";
 import { noise3, polygonise, Sdf, type V3 } from "./sdf";
 
@@ -57,7 +57,7 @@ interface Outfit {
   gear: string;
   hat: string;
   camoTop: boolean;
-  headgear: "helmet" | "hood" | "visor";
+  headgear: "helmet" | "hood" | "visor" | "cap" | "beret";
   heavy: boolean;
 }
 
@@ -67,6 +67,9 @@ const OUTFITS: Record<EnemyKind, Outfit> = {
   marksman: { top: "#77765c", legs: "#77765c", gear: "#4d4a39", hat: "#5f5c46", camoTop: true, headgear: "helmet", heavy: false },
   heavy: { top: "#33373a", legs: "#33373a", gear: "#4a4d49", hat: "#3a3d3b", camoTop: false, headgear: "visor", heavy: true },
   shield: { top: "#3d4145", legs: "#2e3236", gear: "#22262a", hat: "#26292d", camoTop: false, headgear: "visor", heavy: true },
+  grenadier: { top: "#6b6c4b", legs: "#55573f", gear: "#3b3a2a", hat: "#4c4d36", camoTop: true, headgear: "cap", heavy: false },
+  officer: { top: "#31363f", legs: "#22262d", gear: "#191b1f", hat: "#701d24", camoTop: false, headgear: "beret", heavy: false },
+  pointman: { top: "#7a5636", legs: "#3f3a33", gear: "#2a2723", hat: "#54432e", camoTop: false, headgear: "cap", heavy: false },
 };
 
 interface Part {
@@ -178,6 +181,17 @@ function sculpt() {
   visor.ell([0, 1.722, 0.008], [0.118, 0.118, 0.137], { bone: HEAD, k: 0.01 });
   visor.box([0, 1.58, 0.05], [0.2, 0.08, 0.2], 0.01, { bone: HEAD, k: 0.01, cut: true });
   visor.box([0, 1.668, -0.112], [0.092, 0.082, 0.034], 0.03, { bone: HEAD, k: 0.004 });
+
+  const cap = new Sdf();
+  cap.ell([0, 1.742, 0.012], [0.105, 0.08, 0.118], { bone: HEAD, k: 0.01 });
+  cap.box([0, 1.6, 0], [0.2, 0.086, 0.2], 0.01, { bone: HEAD, k: 0.008, cut: true, rot: [-0.1, 0, 0] });
+  cap.box([0, 1.716, -0.185], [0.085, 0.012, 0.055], 0.006, { bone: HEAD, k: 0.004 });
+  cap.ell([0, 1.825, 0.012], [0.014, 0.012, 0.014], { bone: HEAD, k: 0.004 });
+
+  const beret = new Sdf();
+  beret.ell([0.012, 1.8, 0.012], [0.118, 0.042, 0.12], { bone: HEAD, k: 0.01 });
+  beret.cone([0.03, 1.836, -0.02], [0.035, 1.87, -0.03], 0.012, 0.009, { bone: HEAD, k: 0.004 });
+  beret.box([0, 1.68, 0], [0.2, 0.086, 0.2], 0.01, { bone: HEAD, k: 0.008, cut: true, rot: [-0.1, 0, 0] });
   const armour = new Sdf();
   for (const s of [0, 1]) {
     const m = s ? 1 : -1;
@@ -210,7 +224,7 @@ function sculpt() {
     [-x, y0, z0],
     [x, y1, z1],
   ];
-  const parts = { body, gear, head, goggles, helmet, hood, visor, armour, ends };
+  const parts = { body, gear, head, goggles, helmet, hood, visor, cap, beret, armour, ends };
   const areas: Record<keyof typeof parts, [V3, V3]> = {
     body: box(0.12, 1.66, 0.6, -0.2, 0.24),
     gear: box(0.38, 1.7, 0.28, -0.22, 0.27),
@@ -219,6 +233,8 @@ function sculpt() {
     helmet: box(1.6, 1.92, 0.15, -0.2, 0.18),
     hood: box(1.46, 1.86, 0.17, -0.15, 0.19),
     visor: box(1.56, 1.86, 0.15, -0.17, 0.18),
+    cap: box(1.6, 1.88, 0.15, -0.28, 0.18),
+    beret: box(1.72, 1.9, 0.17, -0.18, 0.18),
     armour: box(0.3, 1.62, 0.38, -0.2, 0.16),
     ends: box(-0.02, 1.16, 0.62, -0.25, 0.14),
   };
@@ -236,6 +252,8 @@ function dress(c: number) {
     helmet: { cell: 0.0135 * c, sigma: 0.01 },
     hood: { cell: 0.0155 * c, sigma: 0.02 },
     visor: { cell: 0.014 * c, sigma: 0.01 },
+    cap: { cell: 0.0135 * c, sigma: 0.01 },
+    beret: { cell: 0.0135 * c, sigma: 0.01 },
     armour: { cell: 0.018 * c, sigma: 0.008 },
     ends: { cell: 0.017 * c, sigma: 0.012 },
   };
@@ -288,6 +306,8 @@ function dress(c: number) {
     if (o.headgear === "helmet") list.push("helmet", "goggles");
     if (o.headgear === "hood") list.push("hood", "goggles");
     if (o.headgear === "visor") list.push("visor");
+    if (o.headgear === "cap") list.push("cap", "goggles");
+    if (o.headgear === "beret") list.push("beret", "goggles");
     if (o.heavy) list.push("armour");
     const pos: number[] = [];
     const nrm: number[] = [];
@@ -330,6 +350,12 @@ function dress(c: number) {
           const slot = z < -0.13 && y > 1.683 && y < 1.722;
           tone = slot ? "#06080a" : o.hat;
           finish = slot ? 0 : 0.3;
+        } else if (key === "cap") {
+          tone = z < -0.17 && y < 1.72 ? "#1d1e20" : o.hat;
+          finish = 0.65;
+        } else if (key === "beret") {
+          tone = o.hat;
+          finish = 0.75;
         } else if (key === "armour") {
           tone = "#434743";
           finish = 0.3;
@@ -365,7 +391,8 @@ export interface Wardrobe {
   /** coarser versions for soldiers further away */
   distant: Record<EnemyKind, THREE.BufferGeometry>;
   guns: Record<EnemyKind, THREE.BufferGeometry>;
-  cloth: THREE.MeshStandardMaterial;
+  /** fresh cloth material per soldier, so each spawn can wear a slightly different tint */
+  makeCloth: () => THREE.MeshStandardMaterial;
   metal: THREE.MeshStandardMaterial;
   /** riot shield carried by shield bearers */
   shield: THREE.BufferGeometry;
@@ -385,6 +412,7 @@ export async function buildWardrobe(fine: boolean, tick: () => Promise<void>): P
     distant[k] = far(k);
     await tick();
   }
+  const pistol = buildEnemyRifle("pistol");
   return {
     bodies,
     distant,
@@ -394,12 +422,15 @@ export async function buildWardrobe(fine: boolean, tick: () => Promise<void>): P
       marksman: buildEnemyRifle("long"),
       heavy: buildEnemyRifle("lmg"),
       shield: buildEnemyRifle("rifle"),
+      grenadier: buildEnemyRifle("launcher"),
+      officer: pistol,
+      pointman: buildEnemyRifle("smg"),
     },
-    cloth: cloth({ roughness: 0.9, metalness: 0 }, { scale: 2.1, bump: 0.005, camo: ["#4c4a33", "#23271d"], rim: 0.55 }),
+    makeCloth: () => cloth({ roughness: 0.9, metalness: 0 }, { scale: 2.1, bump: 0.005, camo: ["#4c4a33", "#23271d"], rim: 0.55 }),
     metal: enemyGunMaterial(),
     shield: new THREE.BoxGeometry(0.62, 1.1, 0.045),
     shieldMat: new THREE.MeshStandardMaterial({ color: 0x17191c, roughness: 0.7, metalness: 0.15 }),
-    pistol: buildEnemyRifle("pistol"),
+    pistol,
   };
 }
 
@@ -502,6 +533,7 @@ export class Soldier {
   private bones: THREE.Bone[] = [];
   private phase = Math.random();
   private size = 1;
+  private clothMat: THREE.MeshStandardMaterial;
   private prev = Array.from({ length: JOINTS }, v);
   private rod = [v(), v(), v(), v()];
   private clock = 0;
@@ -536,7 +568,8 @@ export class Soldier {
       this.bones.push(b);
       inv.push(m[i].clone().invert());
     }
-    this.body = new THREE.SkinnedMesh(w.bodies.rifle, w.cloth);
+    this.clothMat = w.makeCloth();
+    this.body = new THREE.SkinnedMesh(w.bodies.rifle, this.clothMat);
     this.body.bind(new THREE.Skeleton(this.bones, inv), new THREE.Matrix4());
     this.body.castShadow = this.body.receiveShadow = true;
     this.body.boundingSphere = new THREE.Sphere(v(), 1.5);
@@ -554,7 +587,9 @@ export class Soldier {
     this.sidearm = false;
     this.body.geometry = this.w.bodies[kind];
     this.gun.geometry = this.w.guns[kind];
-    this.size = kind === "heavy" ? 1.09 : kind === "rusher" ? 0.98 : kind === "shield" ? 1.03 : 1;
+    const base = kind === "heavy" ? 1.09 : kind === "rusher" ? 0.98 : kind === "shield" ? 1.03 : kind === "officer" ? 1.01 : kind === "pointman" ? 0.97 : 1;
+    this.size = base * rand(0.965, 1.045);
+    this.clothMat.color.setRGB(rand(0.86, 1.04), rand(0.88, 1.02), rand(0.86, 1.05));
     this.limp = false;
     this.still = 0;
     this.show(true);
@@ -731,7 +766,7 @@ export class Soldier {
     m.scale(v().set(s, s, s));
     m.setPosition(o);
     this.gun.matrixWorldNeedsUpdate = true;
-    const len = this.sidearm ? 0.26 : this.kind === "marksman" ? 0.69 : this.kind === "rusher" ? 0.48 : 0.53;
+    const len = this.sidearm ? 0.26 : this.kind === "marksman" ? 0.69 : this.kind === "rusher" ? 0.48 : this.kind === "grenadier" ? 0.46 : this.kind === "pointman" ? 0.45 : 0.53;
     this.muzzle.copy(o).addScaledVector(dir, len * s).addScaledVector(y, 0.048 * s);
   }
 

@@ -28,6 +28,12 @@ export const TRAITS: Record<EnemyKind, Traits> = {
   heavy: { health: 3.7, walk: 1.45, run: 2.1, range: [6, 16], burst: [12, 20], gap: 0.084, rest: [1.3, 2.3], aim: 0.72, damage: 0.95, points: 300 },
   // walks the player down behind a riot shield; frontal rounds spark off it
   shield: { health: 1.7, walk: 1.7, run: 2.7, range: [5, 12], burst: [3, 5], gap: 0.09, rest: [0.9, 1.6], aim: 0.85, damage: 1.1, points: 220 },
+  // keeps distance and lobs frags at the player's position
+  grenadier: { health: 1.05, walk: 1.8, run: 3.4, range: [14, 28], burst: [2, 3], gap: 0.16, rest: [1.2, 2.2], aim: 0.9, damage: 1, points: 180 },
+  // elite duelist: best aim in the squad, dodges aside and relocates when shot
+  officer: { health: 1.15, walk: 2.6, run: 4.6, range: [7, 16], burst: [4, 7], gap: 0.07, rest: [0.7, 1.2], aim: 1.55, damage: 1.15, points: 260 },
+  // SMG sprayer who fires on the move at close range
+  pointman: { health: 0.9, walk: 2.9, run: 4.8, range: [5, 12], burst: [5, 9], gap: 0.055, rest: [0.6, 1.1], aim: 0.8, damage: 0.75, points: 140 },
 };
 
 export class Enemy {
@@ -72,6 +78,8 @@ export class Enemy {
   private stuck = 0;
   private repath = 0;
   private fragT = rand(5, 9);
+  /** grenadier's own lob cadence */
+  private lobT = rand(4.5, 8);
   private jx = new Spring(170, 15);
   private jz = new Spring(170, 15);
   private m: Motion;
@@ -102,6 +110,7 @@ export class Enemy {
     this.suppress = false;
     this.path = null;
     this.hold = 0;
+    this.lobT = rand(4.5, 8);
     this.rest = rand(0.2, 0.8);
     this.jx.reset();
     this.jz.reset();
@@ -122,6 +131,11 @@ export class Enemy {
     if (this.kind !== "heavy" && this.kind !== "shield") {
       this.burst = 0;
       this.charge *= 0.5;
+    }
+    // officers always duck and relocate when shot
+    if (this.kind === "officer") {
+      this.low = true;
+      this.hold = Math.min(this.hold, rand(0.1, 0.5));
     }
     if (Math.random() < 0.3) this.hold = Math.min(this.hold, 0.2);
     // under fire: get low and find better cover soon rather than standing in the open
@@ -178,7 +192,7 @@ export class Enemy {
     const turn = wrapAngle(want - this.yaw);
     this.yaw = wrapAngle(this.yaw + clamp(turn, -dt * 7.5, dt * 7.5));
     const run = speed > 3.2;
-    const ready = (alert && !(run && this.kind !== "rusher")) || (this.hold > 0 && dist < 30);
+    const ready = (alert && !(run && this.kind !== "rusher" && this.kind !== "pointman")) || (this.hold > 0 && dist < 30);
     this.aim = damp(this.aim, ready ? 1 : 0, 8, dt);
     const ty = w.eye.y - 0.32 - (this.pos.y + lerp(1.45, 0.95, this.crouch));
     this.pitch = damp(this.pitch, alert ? Math.atan2(ty, Math.max(1, dist)) : 0, 9, dt);
@@ -189,7 +203,16 @@ export class Enemy {
 
     this.shoot(dt, w, dist, Math.abs(turn), t);
 
-    if (level.frag > 0 && this.fragT <= 0 && this.kind !== "rusher" && !this.downed) {
+    // grenadiers lob on their own cadence, from working range
+    if (this.kind === "grenadier" && !this.downed) {
+      this.lobT -= dt;
+      if (this.lobT <= 0) {
+        this.lobT = rand(4.5, 8);
+        if (this.sees && dist >= 9 && dist <= 36 && Math.random() < Math.max(0.65, level.frag)) w.lob(this);
+      }
+    }
+
+    if (level.frag > 0 && this.fragT <= 0 && this.kind !== "rusher" && this.kind !== "grenadier" && !this.downed) {
       this.fragT = rand(6, 12);
       if (w.camped > 4 && dist > 8 && dist < 26 && Math.random() < level.frag) w.lob(this);
     }
@@ -231,7 +254,7 @@ export class Enemy {
       if (this.hold <= 0 || (this.unseen > 2.5 && this.hold < 5) || dist < t.range[0] * 0.55) {
         const spot = w.spot(this, t.range);
         if (spot) this.go(w, spot[0], spot[1]);
-        this.hold = rand(2.2, 5.2);
+        this.hold = this.kind === "officer" || this.kind === "pointman" ? rand(0.8, 1.9) : rand(2.2, 5.2);
         this.low = this.kind !== "heavy" && Math.random() < 0.55;
       }
     }
@@ -248,7 +271,8 @@ export class Enemy {
         this.wp++;
         if (this.wp * 2 >= this.path.length) this.path = null;
       } else {
-        const fighting = this.sees && this.seen > 0.35 && dist < 24 && this.kind !== "rusher";
+        // pointmen spray on the move, so they keep their run speed in a fight
+        const fighting = this.sees && this.seen > 0.35 && dist < 24 && this.kind !== "rusher" && this.kind !== "pointman";
         const s = (fighting ? t.walk : t.run) * w.level.speed;
         vx = (dx / d) * s;
         vz = (dz / d) * s;
@@ -350,7 +374,7 @@ export class Enemy {
     // a longer burst spent cracking past the player's cover to force movement
     const pinned = this.headOnly || w.camped > 3 || (dist > 24 && w.player.speed < 1);
     this.suppress =
-      pinned && this.kind !== "rusher" && this.kind !== "heavy" && this.kind !== "shield" && Math.random() < 0.45;
+      pinned && this.kind !== "rusher" && this.kind !== "heavy" && this.kind !== "shield" && this.kind !== "officer" && Math.random() < 0.45;
     this.burst = Math.round(rand(t.burst[0], t.burst[1])) + (this.suppress ? Math.round(rand(3, 6)) : 0);
     this.shotT = 0;
   }
@@ -365,6 +389,7 @@ export class Enemy {
     if (this.headOnly) hit *= 0.6;
     hit *= clamp(this.seen / (w.level.react + 1.3), 0.25, 1);
     if (this.kind === "rusher") hit *= clamp(1.25 - dist / 11, 0.1, 1);
+    if (this.kind === "pointman") hit *= clamp(1.15 - dist / 16, 0.25, 1);
     if (this.downed) hit *= 0.72; // seated and unsteady
     if (this.suppress) hit *= 0.22; // aimed at the cover, not the player — mostly near misses
     const landed = Math.random() < hit;
@@ -515,7 +540,7 @@ export class Squad {
     const d = dir.length();
     dir.divideScalar(d);
     const muffled = e.sees ? 0 : 0.6;
-    this.audio.play(e.kind === "rusher" ? "enemyShotgun" : e.kind === "marksman" ? "enemyLong" : "enemy", { at: from, gain: e.kind === "marksman" ? 1.3 : 0.95, rate: rand(0.95, 1.05) * (e.kind === "heavy" ? 0.88 : 1) * (e.downed ? 1.18 : 1), echo: 0.4, muffled });
+    this.audio.play(e.kind === "rusher" ? "enemyShotgun" : e.kind === "marksman" ? "enemyLong" : "enemy", { at: from, gain: e.kind === "marksman" ? 1.3 : 0.95, rate: rand(0.95, 1.05) * (e.kind === "heavy" ? 0.88 : 1) * (e.downed ? 1.18 : 1) * (e.kind === "officer" ? 1.18 : e.kind === "grenadier" ? 0.92 : e.kind === "pointman" ? 1.12 : 1), echo: 0.4, muffled });
     this.fx.muzzle(from, b.aimDir, e.kind === "marksman" ? 1.4 : e.kind === "rusher" ? 1.25 : 1);
     if (landed) {
       const to = this.tmp.copy(this.eye).addScaledVector(dir, -0.4);
