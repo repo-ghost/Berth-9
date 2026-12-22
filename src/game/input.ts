@@ -112,6 +112,7 @@ export class Input {
       // fire/aim flag clears itself within a frame or two of moving the mouse
       if ((e.buttons & 1) === 0) this.mouseFire = false;
       if ((e.buttons & 2) === 0) this.mouseAim = false;
+      if (!this.adsToggle && (e.buttons & 2)) this.mouseAim = true;
       if (!this.active || (!this.locked && !this.free)) return;
       // some browsers report one wild jump when capture begins
       if (Math.abs(e.movementX) > 400 || Math.abs(e.movementY) > 400) return;

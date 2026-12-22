@@ -294,6 +294,8 @@ export class Game {
   private bloom = 0;
   private ready = 0;
   private held = false;
+  /** seconds of aim still owed after the raw aim signal drops (flicker debounce) */
+  private aimGrace = 0;
   private sinceShot = 9;
   private climb = 0;
   private climbTo = 0;
@@ -1022,8 +1024,12 @@ export class Game {
 
     const s = this.spec();
     const reloading = vm.clipName === s.clips[0] || vm.clipName === s.clips[1];
-    const wantAim = live && input.aim && (!vm.busy || vm.clipName === "inspect") && !(input.sprint && p.sprinting && !input.touch);
+    const wantAimRaw = live && input.aim && (!vm.busy || vm.clipName === "inspect") && !(input.sprint && p.sprinting && !input.touch);
     if (input.sprint && p.sprinting) input.dropAim();
+    // Hold aim through sub-100ms flicker (button chatter, event quirks, busy blips):
+    // a 1-frame drop sawtooths the zoom and gun up/down; a 90ms tail hides inside the ramp-down.
+    this.aimGrace = wantAimRaw ? 0.09 : Math.max(0, this.aimGrace - real);
+    const wantAim = wantAimRaw || this.aimGrace > 0;
     p.update(dt, input, world.phys, { wantAim, busy: input.fire || vm.clipName === "melee" || vm.clipName === "nvgOn" || vm.clipName === "nvgOff", ready: s.raise });
     this.camera(dt, s);
     if (live) this.handle(dt, s, reloading);
@@ -1211,8 +1217,10 @@ export class Game {
     this.eye.y += -Math.abs(Math.cos(ph)) * 0.02 * bob;
     cam.position.copy(this.eye);
     this.roll = damp(this.roll, -this.input.moveX * 0.008 * (1 - p.ads) + (p.slide > 0 ? 0.05 : 0), 9, dt);
+    // the goggle swing nudges the view a touch, like the real mount moving
+    const nvgDip = this.nvgAnim > 0.001 && this.nvgAnim < 0.999 ? -0.03 * Math.sin(Math.PI * this.nvgAnim) : 0;
     cam.rotation.set(
-      p.pitch + this.climb + k * 0.07 * Math.sin(t * 47) + Math.cos(ph * 2) * 0.0016 * bob,
+      p.pitch + this.climb + nvgDip + k * 0.07 * Math.sin(t * 47) + Math.cos(ph * 2) * 0.0016 * bob,
       p.yaw + this.drift + k * 0.06 * Math.sin(t * 39 + 2),
       this.roll + k * 0.05 * Math.sin(t * 43 + 4) + Math.sin(ph) * 0.0022 * bob + this.fall * this.fall * 1.05,
       "YXZ",
