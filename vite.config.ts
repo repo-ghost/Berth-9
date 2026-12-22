@@ -10,6 +10,9 @@ const __dirname = path.dirname(__filename);
 
 // https://vite.dev/config/
 export default defineConfig({
+  // GitHub Pages serves this repo from /Berth-9/ — keep asset paths rooted there.
+  // (viteSingleFile inlines JS/CSS into index.html, so this is belt-and-braces.)
+  base: "/Berth-9/",
   plugins: [react(), tailwindcss(), viteSingleFile()],
   resolve: {
     alias: {
