@@ -14,37 +14,28 @@ export type Action =
   | "inspect"
   | "pause";
 
-const KEYS: Record<string, Action> = {
-  Space: "jump",
-  KeyC: "crouch",
-  KeyR: "reload",
-  KeyQ: "swap",
-  Digit1: "primary",
-  Digit2: "sidearm",
-  KeyG: "frag",
-  KeyV: "melee",
-  KeyN: "nvg",
-  KeyX: "strike",
-  KeyI: "inspect",
-  KeyP: "pause",
-  Escape: "pause",
+/** Logical action -> default KeyboardEvent.code. Settings.keys overrides these. */
+export const DEFAULT_BINDS: Record<string, string> = {
+  up: "KeyW",
+  down: "KeyS",
+  left: "KeyA",
+  right: "KeyD",
+  sprint: "ShiftLeft",
+  jump: "Space",
+  crouch: "KeyC",
+  reload: "KeyR",
+  swap: "KeyQ",
+  primary: "Digit1",
+  sidearm: "Digit2",
+  frag: "KeyG",
+  melee: "KeyV",
+  nvg: "KeyN",
+  strike: "KeyX",
+  inspect: "KeyI",
+  pauseAlt: "KeyP",
+  fire: "KeyF",
+  aimKey: "KeyE",
 };
-
-const HELD = new Set([
-  "KeyW",
-  "KeyA",
-  "KeyS",
-  "KeyD",
-  "KeyE",
-  "KeyF",
-  "Enter",
-  "ShiftLeft",
-  "ShiftRight",
-  "ArrowUp",
-  "ArrowDown",
-  "ArrowLeft",
-  "ArrowRight",
-]);
 
 /**
  * Merges mouse, keyboard and touch into one set of intentions. The mouse is captured when the
@@ -84,6 +75,8 @@ export class Input {
   invert = false;
   /** right mouse toggles aim instead of holding it (settings, off = hold) */
   adsToggle = false;
+  /** logical action -> KeyboardEvent.code, from settings (see DEFAULT_BINDS) */
+  bind: Record<string, string> = { ...DEFAULT_BINDS };
   onPause: (() => void) | null = null;
   /** TEMPORARY screenshot taker (F9) — remove with Game.takeShot once README shots are done. */
   onShot: (() => void) | null = null;
@@ -102,12 +95,12 @@ export class Input {
         return;
       }
       if (!this.active || e.metaKey || e.ctrlKey || e.altKey) return;
-      const a = KEYS[e.code];
-      if (a || HELD.has(e.code) || e.code === "Tab") e.preventDefault();
+      const a = this.actionFor(e.code);
+      if (a || this.heldCode(e.code) || e.code === "Tab") e.preventDefault();
       if (e.repeat) return;
       this.touch = false;
       this.down.add(e.code);
-      if (e.code === "KeyE") this.aimToggle = !this.aimToggle;
+      if (e.code === this.bind.aimKey) this.aimToggle = !this.aimToggle;
       if (a === "pause") this.onPause?.();
       else if (a) this.queue.add(a);
     });
@@ -248,15 +241,47 @@ export class Input {
     return this.queue.delete(a);
   }
 
+  /** One-shot action bound to a key code (remappable), or null. Escape always pauses. */
+  private actionFor(code: string): Action | null {
+    if (code === "Escape") return "pause";
+    const b = this.bind;
+    if (code === b.pauseAlt) return "pause";
+    if (code === b.jump) return "jump";
+    if (code === b.crouch) return "crouch";
+    if (code === b.reload) return "reload";
+    if (code === b.swap) return "swap";
+    if (code === b.primary) return "primary";
+    if (code === b.sidearm) return "sidearm";
+    if (code === b.frag) return "frag";
+    if (code === b.melee) return "melee";
+    if (code === b.nvg) return "nvg";
+    if (code === b.strike) return "strike";
+    if (code === b.inspect) return "inspect";
+    return null;
+  }
+
+  /** Held-key roles (movement/sprint/fire) plus fixed arrow/Enter fallbacks, for preventDefault. */
+  private heldCode(code: string) {
+    const b = this.bind;
+    return (
+      code === b.up || code === b.down || code === b.left || code === b.right ||
+      code === b.sprint || code === b.fire ||
+      code === "ShiftLeft" || code === "ShiftRight" || code === "Enter" ||
+      code === "ArrowUp" || code === "ArrowDown" || code === "ArrowLeft" || code === "ArrowRight"
+    );
+  }
+
   /** Called once per frame before the player moves. */
   poll(dt: number) {
     const k = this.down;
-    const x = (k.has("KeyD") ? 1 : 0) - (k.has("KeyA") ? 1 : 0);
-    const y = (k.has("KeyW") ? 1 : 0) - (k.has("KeyS") ? 1 : 0);
+    const b = this.bind;
+    const x = (k.has(b.right) ? 1 : 0) - (k.has(b.left) ? 1 : 0);
+    const y = (k.has(b.up) ? 1 : 0) - (k.has(b.down) ? 1 : 0);
     this.moveX = x || this.touchMove.x;
     this.moveY = y || this.touchMove.y;
-    this.sprint = k.has("ShiftLeft") || k.has("ShiftRight") || this.touchMove.run;
-    this.fire = this.mouseFire || this.touchFire || k.has("KeyF") || k.has("Enter");
+    const shiftFamily = b.sprint === "ShiftLeft" || b.sprint === "ShiftRight";
+    this.sprint = k.has(b.sprint) || (shiftFamily && (k.has("ShiftLeft") || k.has("ShiftRight"))) || this.touchMove.run;
+    this.fire = this.mouseFire || this.touchFire || k.has(b.fire) || k.has("Enter");
     this.aim = this.mouseAim || this.touchAim || this.aimToggle;
     const lx = (k.has("ArrowRight") ? 1 : 0) - (k.has("ArrowLeft") ? 1 : 0);
     const ly = (k.has("ArrowDown") ? 1 : 0) - (k.has("ArrowUp") ? 1 : 0);

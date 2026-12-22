@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Game } from "../game/game";
 import type { Level } from "../game/levels";
 import { cn } from "../utils/cn";
-import { Icon, Key, number, useGame } from "./bits";
+import { Icon, Key, keyLabel, number, useGame } from "./bits";
 import { centre, chart, compass, minimap, type Marks } from "./hud-canvas";
 
 interface Feed {
@@ -11,16 +11,6 @@ interface Feed {
   total: number;
   lines: { text: string; points: number }[];
 }
-
-const HELP: [string[], string][] = [
-  [["W", "A", "S", "D"], "Move"],
-  [["Shift"], "Sprint"],
-  [["Left click"], "Fire"],
-  [["Right click"], "Aim"],
-  [["R"], "Reload"],
-  [["G"], "Frag"],
-  [["V"], "Melee"],
-];
 
 /** Heads-up display. Text that changes every frame is written straight to the page, not through React. */
 export function Hud({ game, touch }: { game: Game; touch: boolean }) {
@@ -116,6 +106,17 @@ export function Hud({ game, touch }: { game: Game; touch: boolean }) {
     });
   }, [game]);
 
+  const b = game.input.bind;
+  const HELP: [string[], string][] = [
+    [[keyLabel(b.up), keyLabel(b.left), keyLabel(b.down), keyLabel(b.right)], "Move"],
+    [[keyLabel(b.sprint)], "Sprint"],
+    [["Left click"], "Fire"],
+    [["Right click"], "Aim"],
+    [[keyLabel(b.reload)], "Reload"],
+    [[keyLabel(b.frag)], "Frag"],
+    [[keyLabel(b.melee)], "Melee"],
+  ];
+
   const { level } = useGame(game);
   const ready = strike.kills >= strike.need;
   return (
@@ -181,9 +182,9 @@ export function Hud({ game, touch }: { game: Game; touch: boolean }) {
               {hint === "click" ? (
                 "Click to look around with the mouse"
               ) : hint === "swap" ? (
-                <>Out of rifle rounds {!touch && <Key>Q</Key>} for the sidearm</>
+                <>Out of rifle rounds {!touch && <Key>{keyLabel(game.input.bind.swap)}</Key>} for the sidearm</>
               ) : (
-                <>Reload {!touch && <Key>R</Key>}</>
+                <>Reload {!touch && <Key>{keyLabel(game.input.bind.reload)}</Key>}</>
               )}
             </p>
           )}

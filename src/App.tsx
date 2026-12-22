@@ -59,7 +59,7 @@ function Screens({ game, settings, onSettings }: { game: Game; settings: Setting
       {s.phase === "clear" && s.report && <Cleared game={game} report={s.report} />}
       {s.phase === "over" && s.report && <Down game={game} report={s.report} />}
       {sheet === "settings" && <SettingsSheet settings={settings} onChange={onSettings} onClose={() => setSheet(null)} inRun={run} />}
-      {sheet === "controls" && <ControlsSheet touch={s.touch} onClose={() => setSheet(null)} />}
+      {sheet === "controls" && <ControlsSheet touch={s.touch} settings={settings} onChange={onSettings} onClose={() => setSheet(null)} />}
     </>
   );
 }

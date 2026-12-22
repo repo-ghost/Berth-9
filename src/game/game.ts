@@ -241,6 +241,8 @@ export class Game {
   squad!: Squad;
   player!: Player;
   quality: Quality = "medium";
+  private fovBase = 62;
+  private dalton = 0;
   /** set false to stop the automatic resolution scaling */
   governed = true;
 
@@ -306,6 +308,8 @@ export class Game {
   private fall = 0;
   private nvg = false;
   private nvgT = 9;
+  /** 0..1 goggle flip progress (0 = off, 1 = fully on), animated in play() */
+  private nvgAnim = 0;
   private rounds = 0;
   private heat = 0;
   private hurtK = 0;
@@ -339,6 +343,7 @@ export class Game {
     hurt: 0,
     low: 0,
     nvg: 0,
+    colorblind: 0,
     ads: 0,
     flash: 0,
     shock: 0,
@@ -443,6 +448,9 @@ export class Game {
     this.input.sensitivity = s.sensitivity;
     this.input.invert = s.invert;
     this.input.adsToggle = s.adsToggle;
+    this.input.bind = { ...s.keys };
+    this.fovBase = s.fov;
+    this.dalton = { off: 0, deuteranopia: 1, protanopia: 2, tritanopia: 3 }[s.colorblind];
     this.audio.setVolume(s.volume, s.music);
   }
 
@@ -638,18 +646,20 @@ export class Game {
   private draw() {
     const e = this.world.env;
     const l = this.look;
-    l.exposure = e.exposure * (this.nvg ? 1.5 : 1);
+    l.exposure = e.exposure * (1 + 0.5 * this.nvgAnim);
     l.shadows.copy(e.shadows);
     l.highlights.copy(e.highlights);
     l.saturation = e.saturation;
     l.contrast = e.contrast;
     l.hurt = this.hurtK;
-    l.nvg = this.nvg ? 1 : 0;
+    l.nvg = this.nvgAnim;
+    l.colorblind = this.dalton;
     l.ads = this.shown.phase === "menu" ? 0 : (this.player?.ads ?? 0);
     l.flash = this.flash;
     l.shock = this.shock;
-    // goggles blink as they drop into place
-    l.fade = clamp(this.fade + (this.nvgT < 0.22 ? 1 - Math.abs(this.nvgT / 0.11 - 1) : 0), 0, 1);
+    // goggles swing down/up MW-style: screen dips dark mid-flip, green tubes land after
+    const swing = this.nvgAnim > 0.001 && this.nvgAnim < 0.999 ? Math.sin(Math.PI * this.nvgAnim) : 0;
+    l.fade = clamp(this.fade + swing * 0.88, 0, 1);
     // Open the shadow gate only when a light was actually flagged (apply /
     // refreshShadows / live movement in World.update). Otherwise Three.js
     // reuses the cached shadow maps — identical pixels, no re-render cost.
@@ -755,6 +765,7 @@ export class Game {
   private direct(n: number) {
     const list = CAST[n - 1];
     this.nvg = LEVELS[n - 1].dark;
+    this.nvgAnim = this.nvg ? 1 : 0;
     U.uNvg.value = this.nvg ? 1 : 0;
     this.cast.forEach(({ s, m }, i) => {
       const p = list[i];
@@ -903,6 +914,7 @@ export class Game {
     this.world.restock();
     this.blend = null;
     this.nvg = l.dark;
+    this.nvgAnim = this.nvg ? 1 : 0;
     this.nvgT = 9;
     U.uNvg.value = l.dark ? 1 : 0;
     p.boost = 1 + this.has("feet") * 0.08;
@@ -1059,6 +1071,8 @@ export class Game {
     this.flash = damp(this.flash, 0, 9, dt);
     this.fade = damp(this.fade, 0, 2.6, real);
     this.nvgT += dt;
+    // goggle flip: ~0.55s down, ~0.4s up
+    this.nvgAnim = clamp(this.nvgAnim + (this.nvg ? dt / 0.55 : -dt / 0.4), 0, 1);
     this.chainT -= dt;
     if (live && frail > 0.25) {
       this.beatT -= dt;
@@ -1129,7 +1143,7 @@ export class Game {
         yaw *= 1 - 0.42 * k;
         pitch *= 1 - 0.42 * k;
         const busy = input.fire || Math.abs(yaw) + Math.abs(pitch) > 1e-4 || Math.abs(input.moveX) > 0.2;
-        const pull = this.snap > 0 ? 13 : busy ? (aiming ? 3.4 : 2.2) * k : 0;
+        const pull = this.snap > 0 ? 13 : busy ? (aiming ? (input.touch ? 5.2 : 3.4) : input.touch ? 3.0 : 2.2) * k : 0;
         const g = 1 - Math.exp(-pull * dt);
         yaw += t.yaw * g;
         pitch += t.pitch * g;
@@ -1164,7 +1178,7 @@ export class Game {
       const y = wrapAngle(Math.atan2(-dx, -dz) - yaw);
       const q = Math.atan2(dy, d) - pitch;
       const off = Math.hypot(y, q);
-      const cone = Math.atan(0.8 / d) + (this.snap > 0 ? 0.13 : 0.065);
+      const cone = Math.atan(0.8 / d) + (this.snap > 0 ? 0.13 : 0.065) + (this.input.touch ? 0.045 : 0);
       if (off < cone && (!best || off < best.off)) best = { yaw: y, pitch: q, off, cone };
     }
     return best;
@@ -1201,7 +1215,7 @@ export class Game {
       "YXZ",
     );
     const wide = clamp(1.2 / cam.aspect, 1, 1.55);
-    const base = 62 + (p.sprinting ? 4 : 0) + (p.slide > 0 ? 5 : 0);
+    const base = this.fovBase + (p.sprinting ? 4 : 0) + (p.slide > 0 ? 5 : 0);
     const want = (2 * Math.atan(Math.tan((base * DEG) / 2) * wide)) / DEG;
     const near = (2 * Math.atan(Math.tan((s.fov * DEG) / 2) * lerp(1, wide, 0.6))) / DEG;
     const a = p.ads * p.ads * (3 - 2 * p.ads);
