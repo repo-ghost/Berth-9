@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="https://github.com/repo-ghost/Berth-9/actions/workflows/pages.yml"><img src="https://github.com/repo-ghost/Berth-9/actions/workflows/pages.yml/badge.svg" alt="Deploy status" /></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License: Apache 2.0" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-blue" alt="License: AGPL 3.0" /></a>
 </p>
 
 Hold the container terminal from dusk to dawn. Every hour, more of them come.
@@ -70,4 +70,4 @@ One thing to know: changing graphics quality in Settings rebuilds the game world
 
 ## License
 
-Apache 2.0 — see [LICENSE](LICENSE).
+AGPL-3.0 — see [LICENSE](LICENSE).
