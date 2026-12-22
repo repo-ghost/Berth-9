@@ -1,0 +1,303 @@
+import { useEffect, useState, type ReactNode } from "react";
+import type { Game, Report } from "../game/game";
+import type { Settings } from "../game/save";
+import { cn } from "../utils/cn";
+import { Button, Key, minutes, number, Sheet } from "./bits";
+
+/* ------------------------------------------------------------------ settings */
+
+interface FaderProps {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  text: string;
+  onChange: (v: number) => void;
+}
+
+function Fader({ label, value, min, max, text, onChange }: FaderProps) {
+  return (
+    <label className="block">
+      <span className="flex justify-between text-lg font-semibold">
+        {label}
+        <span className="text-ash tabular-nums">{text}</span>
+      </span>
+      <input
+        type="range"
+        className="fader"
+        min={min}
+        max={max}
+        step={(max - min) / 50}
+        value={value}
+        style={{ "--at": `${((value - min) / (max - min)) * 100}%` } as React.CSSProperties}
+        onChange={(e) => onChange(Number(e.target.value))}
+      />
+    </label>
+  );
+}
+
+const QUALITY: [Settings["quality"], string][] = [
+  ["auto", "Auto"],
+  ["low", "Low"],
+  ["medium", "Medium"],
+  ["high", "High"],
+];
+
+export function SettingsSheet({ settings, onChange, onClose, inRun }: { settings: Settings; onChange: (s: Settings) => void; onClose: () => void; inRun: boolean }) {
+  const put = (p: Partial<Settings>) => onChange({ ...settings, ...p });
+  return (
+    <Sheet title="Settings" onClose={onClose}>
+      <div className="space-y-4">
+        <Fader label="Look speed" value={settings.sensitivity} min={0.2} max={2.6} text={settings.sensitivity.toFixed(1)} onChange={(sensitivity) => put({ sensitivity })} />
+        <Fader label="Volume" value={settings.volume} min={0} max={1} text={`${Math.round(settings.volume * 100)}%`} onChange={(volume) => put({ volume })} />
+        <Fader label="Music" value={settings.music} min={0} max={1} text={`${Math.round(settings.music * 100)}%`} onChange={(music) => put({ music })} />
+        <label className="flex min-h-11 items-center justify-between text-lg font-semibold">
+          Invert vertical look
+          <input type="checkbox" className="size-6 accent-paint" checked={settings.invert} onChange={(e) => put({ invert: e.target.checked })} />
+        </label>
+        <fieldset disabled={inRun}>
+          <legend className="text-lg font-semibold">Graphics</legend>
+          <div className="mt-2 grid grid-cols-4 gap-1">
+            {QUALITY.map(([id, name]) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={settings.quality === id}
+                onClick={() => put({ quality: id })}
+                className={cn(
+                  "min-h-11 rounded-xs font-semibold transition-colors",
+                  settings.quality === id ? "bg-paint text-ink" : "bg-bone/10 enabled:hover:bg-bone/25",
+                  inRun && "cursor-not-allowed opacity-50",
+                )}
+              >
+                {name}
+              </button>
+            ))}
+          </div>
+          <p className="mt-2 text-ash">{inRun ? "Graphics can be changed from the main menu." : "Changing this rebuilds the port, which takes a few seconds."}</p>
+        </fieldset>
+      </div>
+    </Sheet>
+  );
+}
+
+/* ------------------------------------------------------------------ controls */
+
+const MOUSE: [string, string[]][] = [
+  ["Move", ["W", "A", "S", "D"]],
+  ["Look", ["Mouse"]],
+  ["Fire", ["Left click"]],
+  ["Aim", ["Right click"]],
+  ["Sprint", ["Shift"]],
+  ["Jump or climb", ["Space"]],
+  ["Crouch, or slide while sprinting", ["C"]],
+  ["Reload", ["R"]],
+  ["Change weapon", ["Q", "1", "2"]],
+  ["Throw frag", ["G"]],
+  ["Melee", ["V"]],
+  ["Air strike, when ready", ["X"]],
+  ["Night vision", ["N"]],
+  ["Pause", ["Esc", "P"]],
+];
+const BARE: [string, string[]][] = [
+  ["Look", ["←", "↑", "→", "↓"]],
+  ["Fire", ["F", "Enter"]],
+  ["Aim on or off", ["E"]],
+];
+
+function Rows({ list }: { list: [string, string[]][] }) {
+  return (
+    <dl className="divide-y divide-bone/10">
+      {list.map(([what, keys]) => (
+        <div key={what} className="flex min-h-10 items-center justify-between gap-4 py-1.5">
+          <dt className="font-medium">{what}</dt>
+          <dd className="flex shrink-0 gap-1">
+            {keys.map((k) => (
+              <Key key={k}>{k}</Key>
+            ))}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+export function ControlsSheet({ touch, onClose }: { touch: boolean; onClose: () => void }) {
+  return (
+    <Sheet title="Controls" onClose={onClose}>
+      <div className="flex flex-col gap-7">
+        <section className={touch ? "order-2" : ""}>
+          <h3 className="mb-1 text-xl font-bold text-paint">Mouse and keyboard</h3>
+          <Rows list={MOUSE} />
+          <h3 className="mt-6 mb-1 text-xl font-bold text-paint">Keyboard only</h3>
+          <Rows list={BARE} />
+          <p className="mt-2 text-ash">Everything else stays the same. Aiming gets a little help without a mouse.</p>
+        </section>
+        <section>
+          <h3 className="mb-1 text-xl font-bold text-paint">Touch</h3>
+          <p className="text-pretty">Put your left thumb anywhere on the left side to move, and push it all the way up to sprint. Drag on the right side to look. You can keep turning while you hold the fire button.</p>
+        </section>
+      </div>
+    </Sheet>
+  );
+}
+
+/* ------------------------------------------------------------------ full-screen states */
+
+function Shade({ children, label }: { children: ReactNode; label: string }) {
+  return (
+    <section aria-label={label} className="absolute inset-0 overflow-y-auto bg-linear-to-r from-ink/95 via-ink/80 to-ink/45">
+      <div className="mx-auto flex min-h-full max-w-6xl flex-col justify-center px-[max(24px,env(safe-area-inset-left))] py-8 sm:px-10">{children}</div>
+    </section>
+  );
+}
+
+export function Pause({ game, onSheet }: { game: Game; onSheet: (s: "settings" | "controls") => void }) {
+  const { level } = game.shown;
+  return (
+    <Shade label="Paused">
+      <h2 className="text-5xl font-extrabold font-stretch-expanded sm:text-7xl">Paused</h2>
+      <p className="mt-2 text-xl text-ash">
+        Level {level.n}, {level.name}
+      </p>
+      <div className="mt-8 flex w-full max-w-xs flex-col gap-1.5">
+        <Button game={game} look="solid" autoFocus onClick={() => game.resume()}>
+          Resume
+        </Button>
+        <Button game={game} onClick={() => game.retry()}>
+          Restart level
+        </Button>
+        <Button game={game} onClick={() => onSheet("settings")}>
+          Settings
+        </Button>
+        <Button game={game} onClick={() => onSheet("controls")}>
+          Controls
+        </Button>
+        <Button game={game} onClick={() => game.toMenu()}>
+          Main menu
+        </Button>
+      </div>
+    </Shade>
+  );
+}
+
+function Tally({ r }: { r: Report }) {
+  const rows: [string, string][] = [
+    ["Kills", String(r.kills)],
+    ["Headshots", String(r.heads)],
+    ["Accuracy", `${Math.round(r.accuracy * 100)}%`],
+    ["Time", minutes(r.seconds)],
+  ];
+  return (
+    <div className="w-full max-w-sm text-lg tabular-nums">
+      <dl className="grid grid-cols-2 gap-x-8 gap-y-1">
+        {rows.map(([k, v]) => (
+          <div key={k} className="flex justify-between">
+            <dt className="text-ash">{k}</dt>
+            <dd className="font-semibold">{v}</dd>
+          </div>
+        ))}
+      </dl>
+      {r.bonus.length > 0 && (
+        <ul className="mt-4 space-y-1 border-t border-bone/20 pt-4">
+          {r.bonus.map((b) => (
+            <li key={b.text} className="flex justify-between">
+              <span>{b.text}</span>
+              <span className="font-semibold text-paint">+{number(b.points)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="mt-4 flex items-baseline justify-between border-t border-bone/20 pt-3">
+        <span>Score</span>
+        <span className="text-5xl font-bold font-stretch-semi-condensed">{number(r.score)}</span>
+      </p>
+      <p className="mt-1 text-right text-ash">{r.record ? <span className="font-semibold text-paint">New best</span> : `Best ${number(r.best)}`}</p>
+    </div>
+  );
+}
+
+export function Cleared({ game, report: r }: { game: Game; report: Report }) {
+  const [open, setOpen] = useState(false);
+  // a moment's pause so a held trigger does not choose for you
+  useEffect(() => {
+    const t = window.setTimeout(() => setOpen(true), 650);
+    return () => window.clearTimeout(t);
+  }, []);
+  useEffect(() => {
+    if (!open) return;
+    const key = (e: KeyboardEvent) => {
+      const u = r.choices[Number(e.key) - 1];
+      if (u) game.advance(u.id);
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [game, r, open]);
+  const dawn = r.level.n === 5;
+  return (
+    <Shade label="Level cleared">
+      <div className="grid items-end gap-10 lg:grid-cols-[1fr_1.15fr] lg:gap-20">
+        <div className="animate-rise">
+          <p className="text-xl font-semibold text-paint">
+            Level {r.level.n}, {r.level.name}
+          </p>
+          <h2 className="mb-7 text-5xl leading-none font-extrabold font-stretch-expanded sm:text-7xl">{dawn ? "You held till dawn" : "Cleared"}</h2>
+          <Tally r={r} />
+        </div>
+        {r.next && (
+          <div className="animate-rise [animation-delay:0.12s]">
+            <h3 className="text-2xl font-bold font-stretch-semi-expanded">
+              Next: {r.next.name}, {r.next.clock}
+            </h3>
+            <p className="mt-1 max-w-prose text-lg text-pretty">{dawn ? "The night is yours. Reinforcements keep landing for as long as you can stand." : r.next.brief}</p>
+            {r.choices.length > 0 ? (
+              <>
+                <p className="mt-7 mb-2 text-lg text-ash">Take one upgrade to move out</p>
+                <div className="flex flex-col gap-1.5">
+                  {r.choices.map((u, i) => (
+                    <Button key={u.id} game={game} disabled={!open} onClick={() => game.advance(u.id)} className="group flex items-center gap-4 bg-bone/12 py-3 disabled:cursor-default">
+                      <span className="w-5 shrink-0 text-center text-2xl font-bold text-paint group-hover:text-ink">{i + 1}</span>
+                      <span>
+                        <span className="block text-xl font-bold">{u.name}</span>
+                        <span className="block font-medium text-ash group-hover:text-ink">{u.text}</span>
+                      </span>
+                    </Button>
+                  ))}
+                </div>
+              </>
+            ) : (
+              <Button game={game} look="solid" disabled={!open} className="mt-7 w-full max-w-xs" onClick={() => game.advance(null)}>
+                Start level {r.next.n}
+              </Button>
+            )}
+            <button type="button" onClick={() => game.toMenu()} className="mt-4 min-h-11 px-1 text-lg font-semibold text-ash hover:text-bone">
+              Main menu
+            </button>
+          </div>
+        )}
+      </div>
+    </Shade>
+  );
+}
+
+export function Down({ game, report: r }: { game: Game; report: Report }) {
+  return (
+    <Shade label="Level failed">
+      <div className="animate-rise">
+        <p className="text-xl font-semibold text-flare">
+          Level {r.level.n}, {r.level.name}
+        </p>
+        <h2 className="mb-7 text-5xl leading-none font-extrabold font-stretch-expanded sm:text-7xl">You went down</h2>
+        <Tally r={r} />
+        <div className="mt-8 flex w-full max-w-sm flex-col gap-1.5">
+          <Button game={game} look="solid" autoFocus onClick={() => game.retry()}>
+            Try level {r.level.n} again
+          </Button>
+          <Button game={game} onClick={() => game.toMenu()}>
+            Main menu
+          </Button>
+        </div>
+      </div>
+    </Shade>
+  );
+}

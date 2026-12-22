@@ -1,0 +1,254 @@
+import { clamp } from "./math";
+
+export type Action =
+  | "jump"
+  | "crouch"
+  | "reload"
+  | "swap"
+  | "primary"
+  | "sidearm"
+  | "frag"
+  | "melee"
+  | "nvg"
+  | "strike"
+  | "inspect"
+  | "pause";
+
+const KEYS: Record<string, Action> = {
+  Space: "jump",
+  KeyC: "crouch",
+  KeyR: "reload",
+  KeyQ: "swap",
+  Digit1: "primary",
+  Digit2: "sidearm",
+  KeyG: "frag",
+  KeyV: "melee",
+  KeyN: "nvg",
+  KeyX: "strike",
+  KeyI: "inspect",
+  KeyP: "pause",
+  Escape: "pause",
+};
+
+const HELD = new Set([
+  "KeyW",
+  "KeyA",
+  "KeyS",
+  "KeyD",
+  "KeyE",
+  "KeyF",
+  "Enter",
+  "ShiftLeft",
+  "ShiftRight",
+  "ArrowUp",
+  "ArrowDown",
+  "ArrowLeft",
+  "ArrowRight",
+]);
+
+/**
+ * Merges mouse, keyboard and touch into one set of intentions. The mouse is captured when the
+ * page allows it. Inside frames that refuse, the pointer steers directly and turns at the edges.
+ */
+export class Input {
+  /** strafe and forward, -1 to 1 */
+  moveX = 0;
+  moveY = 0;
+  fire = false;
+  aim = false;
+  sprint = false;
+  /** radians turned since last read */
+  private yaw = 0;
+  private pitch = 0;
+  private down = new Set<string>();
+  private queue = new Set<Action>();
+  private mouseFire = false;
+  private mouseAim = false;
+  private aimToggle = false;
+  private touchMove = { x: 0, y: 0, run: false };
+  private touchFire = false;
+  private touchAim = false;
+  private edge = { x: 0, y: 0 };
+  private ramp = 0;
+  private promised = false;
+  /** true while gameplay should receive input */
+  active = false;
+  locked = false;
+  /** pointer lock is unavailable here */
+  free = false;
+  /** last used device */
+  touch = false;
+  keyLook = false;
+  sensitivity = 1;
+  invert = false;
+  onPause: (() => void) | null = null;
+  private off: (() => void)[] = [];
+
+  constructor(private el: HTMLElement) {
+    const on = <K extends keyof WindowEventMap>(t: Window | Document | HTMLElement, k: K | string, f: (e: never) => void, o?: AddEventListenerOptions) => {
+      t.addEventListener(k as string, f as EventListener, o);
+      this.off.push(() => t.removeEventListener(k as string, f as EventListener, o));
+    };
+    on(window, "keydown", (e: KeyboardEvent) => {
+      if (!this.active || e.metaKey || e.ctrlKey || e.altKey) return;
+      const a = KEYS[e.code];
+      if (a || HELD.has(e.code) || e.code === "Tab") e.preventDefault();
+      if (e.repeat) return;
+      this.touch = false;
+      this.down.add(e.code);
+      if (e.code === "KeyE") this.aimToggle = !this.aimToggle;
+      if (a === "pause") this.onPause?.();
+      else if (a) this.queue.add(a);
+    });
+    on(window, "keyup", (e: KeyboardEvent) => this.down.delete(e.code));
+    on(window, "blur", () => this.release());
+    on(document, "mousemove", (e: MouseEvent) => {
+      if (!this.active || (!this.locked && !this.free)) return;
+      // some browsers report one wild jump when capture begins
+      if (Math.abs(e.movementX) > 400 || Math.abs(e.movementY) > 400) return;
+      this.keyLook = false;
+      this.look(e.movementX * 0.0021, e.movementY * 0.0021);
+      if (this.free) {
+        const x = (e.clientX / window.innerWidth) * 2 - 1;
+        const y = (e.clientY / window.innerHeight) * 2 - 1;
+        this.edge.x = Math.sign(x) * clamp((Math.abs(x) - 0.82) / 0.18, 0, 1);
+        this.edge.y = Math.sign(y) * clamp((Math.abs(y) - 0.86) / 0.14, 0, 1);
+      }
+    });
+    on(this.el, "mousedown", (e: MouseEvent) => {
+      if (!this.active) return;
+      e.preventDefault();
+      this.touch = false;
+      if (!this.locked && !this.free) {
+        this.capture();
+        return;
+      }
+      if (e.button === 0) this.mouseFire = true;
+      if (e.button === 2) this.mouseAim = true;
+    });
+    on(window, "mouseup", (e: MouseEvent) => {
+      if (e.button === 0) this.mouseFire = false;
+      if (e.button === 2) this.mouseAim = false;
+    });
+    on(this.el, "contextmenu", (e: Event) => e.preventDefault());
+    on(
+      this.el,
+      "wheel",
+      (e: WheelEvent) => {
+        if (!this.active) return;
+        e.preventDefault();
+        if (Math.abs(e.deltaY) > 4) this.queue.add("swap");
+      },
+      { passive: false },
+    );
+    on(document, "pointerlockchange", () => {
+      const was = this.locked;
+      this.locked = document.pointerLockElement === this.el;
+      if (was && !this.locked) {
+        this.release();
+        if (this.active) this.onPause?.();
+      }
+    });
+    on(document, "pointerlockerror", () => {
+      // newer browsers explain themselves through the promise instead
+      if (!this.promised) this.free = true;
+    });
+  }
+
+  /** Asks for the mouse. Falls back to free steering if the page may not have it. */
+  capture() {
+    if (this.touch || this.locked) return;
+    if (!this.el.requestPointerLock) {
+      this.free = true;
+      return;
+    }
+    try {
+      const p = this.el.requestPointerLock() as unknown as Promise<void> | undefined;
+      this.promised = !!p;
+      p?.catch?.((e: DOMException) => {
+        // too soon after leaving is temporary; a refusal is not
+        if (!/exited the lock|too soon|pending/i.test(e?.message ?? "") && e?.name !== "InvalidStateError") this.free = true;
+      });
+    } catch {
+      this.free = true;
+    }
+  }
+
+  uncapture() {
+    if (document.pointerLockElement === this.el) document.exitPointerLock();
+  }
+
+  release() {
+    this.down.clear();
+    this.queue.clear();
+    this.mouseFire = this.mouseAim = this.touchFire = this.touchAim = this.aimToggle = false;
+    this.touchMove = { x: 0, y: 0, run: false };
+    this.edge.x = this.edge.y = 0;
+    this.fire = this.aim = this.sprint = false;
+  }
+
+  look(dx: number, dy: number) {
+    this.yaw -= dx * this.sensitivity;
+    this.pitch -= dy * this.sensitivity * (this.invert ? -1 : 1);
+  }
+
+  /* touch surface, called by the on-screen controls */
+  stick(x: number, y: number, run: boolean) {
+    this.touch = true;
+    this.touchMove = { x, y, run };
+  }
+  holdFire(on: boolean) {
+    this.touch = true;
+    this.touchFire = on;
+  }
+  toggleAim() {
+    this.touch = true;
+    this.touchAim = !this.touchAim;
+    return this.touchAim;
+  }
+  dropAim() {
+    this.touchAim = this.aimToggle = false;
+  }
+  tap(a: Action) {
+    this.touch = true;
+    if (a === "pause") this.onPause?.();
+    else this.queue.add(a);
+  }
+
+  /** Reads and clears one-shot presses. */
+  took(a: Action) {
+    return this.queue.delete(a);
+  }
+
+  /** Called once per frame before the player moves. */
+  poll(dt: number) {
+    const k = this.down;
+    const x = (k.has("KeyD") ? 1 : 0) - (k.has("KeyA") ? 1 : 0);
+    const y = (k.has("KeyW") ? 1 : 0) - (k.has("KeyS") ? 1 : 0);
+    this.moveX = x || this.touchMove.x;
+    this.moveY = y || this.touchMove.y;
+    this.sprint = k.has("ShiftLeft") || k.has("ShiftRight") || this.touchMove.run;
+    this.fire = this.mouseFire || this.touchFire || k.has("KeyF") || k.has("Enter");
+    this.aim = this.mouseAim || this.touchAim || this.aimToggle;
+    const lx = (k.has("ArrowRight") ? 1 : 0) - (k.has("ArrowLeft") ? 1 : 0);
+    const ly = (k.has("ArrowDown") ? 1 : 0) - (k.has("ArrowUp") ? 1 : 0);
+    if (lx || ly) {
+      this.keyLook = true;
+      this.ramp = Math.min(1, this.ramp + dt * 3.4);
+      const s = (0.55 + this.ramp * 1.75) * (this.aim ? 0.5 : 1);
+      this.look(lx * s * dt, ly * s * 0.62 * dt);
+    } else this.ramp = 0;
+    if (this.free && !this.touch) this.look(this.edge.x * 2.6 * dt, this.edge.y * 1.3 * dt);
+  }
+
+  takeLook(): [number, number] {
+    const r: [number, number] = [this.yaw, this.pitch];
+    this.yaw = this.pitch = 0;
+    return r;
+  }
+
+  dispose() {
+    this.uncapture();
+    this.off.forEach((f) => f());
+  }
+}

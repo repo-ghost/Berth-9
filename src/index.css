@@ -1,0 +1,171 @@
+@import "tailwindcss";
+
+/* Only the Latin file: the whole game ships as one page, so every kilobyte is inlined. */
+@font-face {
+  font-family: "Saira Variable";
+  src: url("@fontsource-variable/saira/files/saira-latin-wdth-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-stretch: 50% 125%;
+  font-display: block;
+}
+
+@theme {
+  --font-sans: "Saira Variable", "Arial Narrow", system-ui, sans-serif;
+  --color-bone: #ebe8df;
+  --color-ash: #b1b3ab;
+  --color-ink: #0a0c0d;
+  --color-paint: #e4a82f;
+  --color-flare: #ef4d36;
+
+  --animate-rise: rise 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-feed: feed 2.3s linear both;
+  --animate-stamp: stamp 0.24s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+  --animate-note: note 2.8s linear both;
+  --animate-intro: intro 5.2s linear both;
+  --animate-help: note 10s linear both;
+  --animate-ready: ready 1.1s ease-in-out infinite;
+
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+  }
+  @keyframes feed {
+    0% {
+      opacity: 0;
+      transform: translateX(-8px);
+    }
+    5%,
+    78% {
+      opacity: 1;
+      transform: none;
+    }
+    100% {
+      opacity: 0;
+    }
+  }
+  @keyframes stamp {
+    from {
+      transform: scale(1.35);
+    }
+  }
+  @keyframes note {
+    0% {
+      opacity: 0;
+    }
+    5%,
+    88% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
+    }
+  }
+  @keyframes intro {
+    0%,
+    8% {
+      opacity: 0;
+      clip-path: inset(0 100% 0 0);
+    }
+    20%,
+    84% {
+      opacity: 1;
+      clip-path: inset(0 -10% 0 0);
+    }
+    100% {
+      opacity: 0;
+      clip-path: inset(0 -10% 0 0);
+    }
+  }
+  @keyframes ready {
+    50% {
+      background-color: color-mix(in srgb, var(--color-paint) 70%, transparent);
+    }
+  }
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    background: var(--color-ink);
+    color: var(--color-bone);
+    font-family: var(--font-sans);
+    overflow: hidden;
+    overscroll-behavior: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+  button {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-paint);
+    outline-offset: 3px;
+  }
+  ::selection {
+    background: var(--color-paint);
+    color: var(--color-ink);
+  }
+}
+
+@layer components {
+  /* range inputs share one look across browsers */
+  .fader {
+    appearance: none;
+    height: 28px;
+    width: 100%;
+    background: transparent;
+    cursor: pointer;
+  }
+  .fader::-webkit-slider-runnable-track {
+    height: 4px;
+    background: linear-gradient(to right, var(--color-paint) var(--at, 50%), rgb(235 232 223 / 0.24) var(--at, 50%));
+  }
+  .fader::-moz-range-track {
+    height: 4px;
+    background: linear-gradient(to right, var(--color-paint) var(--at, 50%), rgb(235 232 223 / 0.24) var(--at, 50%));
+  }
+  .fader::-webkit-slider-thumb {
+    appearance: none;
+    width: 12px;
+    height: 24px;
+    margin-top: -10px;
+    background: var(--color-bone);
+    border: 0;
+    border-radius: 1px;
+  }
+  .fader::-moz-range-thumb {
+    width: 12px;
+    height: 24px;
+    background: var(--color-bone);
+    border: 0;
+    border-radius: 1px;
+  }
+
+  /* text laid over the 3D scene stays readable against sky and flames */
+  .over-scene {
+    text-shadow:
+      0 0 2px rgb(5 7 8 / 0.9),
+      0 1px 6px rgb(5 7 8 / 0.55);
+  }
+
+  dialog::backdrop {
+    background: rgb(6 8 9 / 0.6);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-rise,
+  .animate-stamp,
+  .animate-ready {
+    animation: none;
+  }
+}

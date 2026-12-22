@@ -1,0 +1,561 @@
+import * as THREE from "three";
+import type { Audio } from "./audio";
+import type { Fx } from "./fx";
+import type { EnemyKind, Level } from "./levels";
+import { clamp, damp, lerp, pick, rand, Spring, wrapAngle } from "./math";
+import type { Player } from "./player";
+import { Soldier, type HitZone, type Motion, type Wardrobe } from "./soldier";
+import type { World } from "./world";
+
+interface Traits {
+  health: number;
+  walk: number;
+  run: number;
+  /** preferred distance from the player */
+  range: [number, number];
+  burst: [number, number];
+  gap: number;
+  rest: [number, number];
+  aim: number;
+  damage: number;
+  points: number;
+}
+
+export const TRAITS: Record<EnemyKind, Traits> = {
+  rifle: { health: 1, walk: 1.9, run: 4.1, range: [9, 23], burst: [3, 6], gap: 0.108, rest: [0.75, 1.7], aim: 1, damage: 1, points: 100 },
+  rusher: { health: 0.85, walk: 2.6, run: 5.3, range: [0, 5], burst: [1, 1], gap: 0.4, rest: [0.75, 1.05], aim: 1.7, damage: 3.6, points: 120 },
+  marksman: { health: 0.8, walk: 1.7, run: 3.7, range: [22, 46], burst: [1, 1], gap: 0.3, rest: [2.4, 3.6], aim: 2.2, damage: 3.7, points: 150 },
+  heavy: { health: 3.7, walk: 1.45, run: 2.1, range: [6, 16], burst: [12, 20], gap: 0.084, rest: [1.3, 2.3], aim: 0.72, damage: 0.95, points: 300 },
+};
+
+export class Enemy {
+  readonly pos = new THREE.Vector3();
+  readonly vel = new THREE.Vector3();
+  kind: EnemyKind = "rifle";
+  alive = false;
+  hp = 0;
+  max = 1;
+  yaw = 0;
+  /** seconds since this one last gave itself away by firing */
+  quiet = 99;
+  deadFor = 0;
+  sees = false;
+  /** still carrying ammunition the player can take */
+  loot = false;
+  private walked = 0;
+  private headOnly = false;
+  private seen = 0;
+  private unseen = 9;
+  private pitch = 0;
+  private crouch = 0;
+  private aim = 0;
+  private kick = 0;
+  private path: number[] | null = null;
+  private wp = 0;
+  private goal = new THREE.Vector3();
+  private hold = 0;
+  private low = false;
+  private think = Math.random() * 0.2;
+  private burst = 0;
+  private shotT = 0;
+  private rest = 1;
+  private charge = 0;
+  private stuck = 0;
+  private repath = 0;
+  private fragT = rand(5, 9);
+  private jx = new Spring(170, 15);
+  private jz = new Spring(170, 15);
+  private m: Motion;
+
+  constructor(readonly body: Soldier) {
+    this.m = { pos: this.pos, vel: this.vel, yaw: 0, pitch: 0, crouch: 0, aim: 0, kick: 0, jolt: new THREE.Vector3() };
+  }
+
+  spawn(kind: EnemyKind, x: number, y: number, z: number, yaw: number, health: number) {
+    this.kind = kind;
+    this.body.outfit(kind);
+    this.pos.set(x, y, z);
+    this.vel.set(0, 0, 0);
+    this.yaw = yaw;
+    this.hp = this.max = health * TRAITS[kind].health;
+    this.alive = true;
+    this.loot = true;
+    this.quiet = 99;
+    this.deadFor = 0;
+    this.sees = false;
+    this.seen = 0;
+    this.unseen = 9;
+    this.crouch = this.aim = this.kick = this.charge = this.burst = 0;
+    this.path = null;
+    this.hold = 0;
+    this.rest = rand(0.2, 0.8);
+    this.jx.reset();
+    this.jz.reset();
+    this.body.pose(this.m, 0.001);
+  }
+
+  get firing() {
+    return this.burst > 0 || this.charge > 0;
+  }
+
+  jolt(d: THREE.Vector3, k: number) {
+    // whoever fired is no longer a secret
+    this.unseen = Math.min(this.unseen, 0.8);
+    this.jx.kick(d.x * k);
+    this.jz.kick(d.z * k);
+    // being shot spoils the aim
+    this.rest = Math.max(this.rest, 0.18);
+    if (this.kind !== "heavy") {
+      this.burst = 0;
+      this.charge *= 0.5;
+    }
+    if (Math.random() < 0.3) this.hold = Math.min(this.hold, 0.2);
+  }
+
+  update(dt: number, w: Squad) {
+    const t = TRAITS[this.kind];
+    const { player, world, level } = w;
+    const px = player.pos.x - this.pos.x;
+    const pz = player.pos.z - this.pos.z;
+    const dist = Math.hypot(px, pz);
+    this.quiet += dt;
+    this.rest -= dt;
+    this.fragT -= dt;
+
+    this.think -= dt;
+    if (this.think <= 0) {
+      this.think = rand(0.1, 0.18);
+      const ey = this.pos.y + lerp(1.62, 1.08, this.crouch);
+      const e = w.eye;
+      const head = world.phys.sees(this.pos.x, ey, this.pos.z, e.x, e.y, e.z);
+      const chest = world.phys.sees(this.pos.x, ey, this.pos.z, e.x, player.pos.y + (e.y - player.pos.y) * 0.62, e.z);
+      this.sees = w.engaged && (head || chest);
+      this.headOnly = head && !chest;
+    }
+    if (this.sees) {
+      this.seen += dt;
+      this.unseen = 0;
+    } else {
+      this.unseen += dt;
+      if (this.unseen > 0.7) this.seen = Math.max(0, this.seen - dt * 2);
+    }
+
+    this.steer(dt, w, dist, t);
+
+    // facing
+    const alert = this.unseen < 1.6;
+    const speed = Math.hypot(this.vel.x, this.vel.z);
+    const want = alert || speed < 0.4 ? Math.atan2(-px, -pz) : Math.atan2(-this.vel.x, -this.vel.z);
+    const turn = wrapAngle(want - this.yaw);
+    this.yaw = wrapAngle(this.yaw + clamp(turn, -dt * 7.5, dt * 7.5));
+    const run = speed > 3.2;
+    const ready = (alert && !(run && this.kind !== "rusher")) || (this.hold > 0 && dist < 30);
+    this.aim = damp(this.aim, ready ? 1 : 0, 8, dt);
+    const ty = w.eye.y - 0.32 - (this.pos.y + lerp(1.45, 0.95, this.crouch));
+    this.pitch = damp(this.pitch, alert ? Math.atan2(ty, Math.max(1, dist)) : 0, 9, dt);
+    this.crouch = damp(this.crouch, this.low && speed < 0.5 && !(alert && this.headOnly && this.kind !== "heavy") ? 1 : 0, 6, dt);
+    this.kick = Math.max(0, this.kick - dt * 11);
+
+    this.shoot(dt, w, dist, Math.abs(turn), t);
+
+    if (level.frag > 0 && this.fragT <= 0 && this.kind !== "rusher") {
+      this.fragT = rand(6, 12);
+      if (w.camped > 4 && dist > 8 && dist < 26 && Math.random() < level.frag) w.lob(this);
+    }
+
+    const m = this.m;
+    m.yaw = this.yaw;
+    m.pitch = this.pitch;
+    m.crouch = this.crouch;
+    m.aim = this.aim;
+    m.kick = this.kick;
+    m.jolt.set(this.jx.step(dt), 0, this.jz.step(dt));
+    this.body.detail(dist * (w.zoom ?? 1));
+    this.body.pose(m, dt);
+  }
+
+  private steer(dt: number, w: Squad, dist: number, t: Traits) {
+    const { world, player } = w;
+    const nav = world.nav;
+    this.repath -= dt;
+    const rush = this.kind === "rusher" || (w.last && (this.kind !== "marksman" || dist > 24));
+    // the last ones standing are marked, so nobody has to search the yard for them
+    if (w.last) this.quiet = Math.min(this.quiet, 0.6);
+    if (rush) {
+      if (this.repath <= 0 && (dist > 3 || !this.sees)) {
+        this.repath = rand(0.35, 0.65);
+        this.go(w, player.pos.x, player.pos.z);
+      }
+      if (dist < 4.2 && this.sees) this.path = null;
+    } else if (!this.path) {
+      this.hold -= dt;
+      // move on when idle, blind for a while, or crowded out of range
+      if (this.hold <= 0 || (this.unseen > 2.5 && this.hold < 5) || dist < t.range[0] * 0.55) {
+        const spot = w.spot(this, t.range);
+        if (spot) this.go(w, spot[0], spot[1]);
+        this.hold = rand(2.2, 5.2);
+        this.low = this.kind !== "heavy" && Math.random() < 0.55;
+      }
+    }
+
+    let vx = 0;
+    let vz = 0;
+    if (this.path) {
+      const x = this.path[this.wp * 2];
+      const z = this.path[this.wp * 2 + 1];
+      const dx = x - this.pos.x;
+      const dz = z - this.pos.z;
+      const d = Math.hypot(dx, dz);
+      if (d < 0.42) {
+        this.wp++;
+        if (this.wp * 2 >= this.path.length) this.path = null;
+      } else {
+        const fighting = this.sees && this.seen > 0.35 && dist < 24 && this.kind !== "rusher";
+        const s = (fighting ? t.walk : t.run) * w.level.speed;
+        vx = (dx / d) * s;
+        vz = (dz / d) * s;
+      }
+    }
+    for (const o of w.enemies) {
+      if (o === this || !o.alive) continue;
+      const dx = this.pos.x - o.pos.x;
+      const dz = this.pos.z - o.pos.z;
+      const d = Math.hypot(dx, dz);
+      if (d < 1.15 && d > 1e-3) {
+        vx += (dx / d) * (1.15 - d) * 3.4;
+        vz += (dz / d) * (1.15 - d) * 3.4;
+      }
+    }
+    this.vel.x = damp(this.vel.x, vx, 8, dt);
+    this.vel.z = damp(this.vel.z, vz, 8, dt);
+    const ox = this.pos.x;
+    const oz = this.pos.z;
+    this.pos.x += this.vel.x * dt;
+    this.pos.z += this.vel.z * dt;
+    world.phys.resolve(this.pos, 0.32, 1.75, 0.44);
+    const f = world.phys.floor(this.pos.x, this.pos.z, 0.2, this.pos.y + 0.46);
+    this.pos.y = f > this.pos.y ? damp(this.pos.y, f, 16, dt) : Math.max(f, this.pos.y - 6 * dt);
+    this.walked += Math.hypot(this.vel.x, this.vel.z) * dt;
+    if (this.walked > 1.15) {
+      this.walked = 0;
+      w.footstep(this, dist);
+    }
+    if (this.path) {
+      const went = Math.hypot(this.pos.x - ox, this.pos.z - oz);
+      this.stuck = went < dt * 0.5 ? this.stuck + dt : 0;
+      if (this.stuck > 0.8) {
+        this.stuck = 0;
+        this.path = null;
+        this.hold = 0;
+        const k = nav.nearest(this.pos.x + rand(-0.6, 0.6), this.pos.z + rand(-0.6, 0.6));
+        if (k >= 0 && !nav.ok[nav.at(this.pos.x, this.pos.z)]) {
+          this.pos.x = nav.x(k);
+          this.pos.z = nav.z(k);
+        }
+      }
+    }
+  }
+
+  private go(w: Squad, x: number, z: number) {
+    if (w.paths <= 0) return;
+    w.paths--;
+    this.goal.set(x, 0, z);
+    this.path = w.world.nav.path(this.pos.x, this.pos.z, x, z);
+    this.wp = 0;
+  }
+
+  get target() {
+    return this.goal;
+  }
+
+  private shoot(dt: number, w: Squad, dist: number, off: number, t: Traits) {
+    const reach = this.kind === "rusher" ? 10.5 : 70;
+    if (this.charge > 0) {
+      // marksman: the laser settles, then the shot
+      this.charge -= dt;
+      const lost = !this.sees && this.unseen > 0.35;
+      if (lost) {
+        this.charge = 0;
+        this.rest = rand(0.8, 1.4);
+      } else if (this.charge <= 0) {
+        this.fire(w, dist, t);
+        this.rest = rand(t.rest[0], t.rest[1]);
+      }
+      return;
+    }
+    if (this.burst > 0) {
+      this.shotT -= dt;
+      if (this.shotT <= 0) {
+        this.shotT += t.gap;
+        this.burst--;
+        this.fire(w, dist, t);
+        if (this.burst === 0) this.rest = rand(t.rest[0], t.rest[1]) * w.tempo;
+      }
+      if (this.unseen > 0.5) this.burst = 0;
+      return;
+    }
+    if (!this.sees || this.rest > 0 || this.seen < w.level.react || this.aim < 0.82 || off > 0.24 || dist > reach) return;
+    if (!w.engaged || w.enemies.filter((e) => e.alive && e.firing).length >= w.level.shooters) return;
+    if (this.kind === "marksman") {
+      this.charge = lerp(1.35, 0.85, clamp((w.level.n - 4) / 8, 0, 1));
+      return;
+    }
+    this.burst = Math.round(rand(t.burst[0], t.burst[1]));
+    this.shotT = 0;
+  }
+
+  private fire(w: Squad, dist: number, t: Traits) {
+    this.quiet = 0;
+    this.kick = 1;
+    const p = w.player;
+    let hit = w.level.aim * t.aim * clamp(1.28 - dist / (this.kind === "marksman" ? 160 : 36), 0.2, 1.15);
+    hit *= p.slide > 0 ? 0.4 : p.speed > 5 ? 0.55 : p.speed > 2 ? 0.8 : 1;
+    if (p.crouched) hit *= 0.82;
+    if (this.headOnly) hit *= 0.6;
+    hit *= clamp(this.seen / (w.level.react + 1.3), 0.25, 1);
+    if (this.kind === "rusher") hit *= clamp(1.25 - dist / 11, 0.1, 1);
+    const landed = Math.random() < hit;
+    const dmg = w.level.damage * t.damage * (this.kind === "rusher" ? clamp(1.3 - dist / 10, 0.3, 1) : 1);
+    w.shot(this, landed, dmg);
+  }
+
+  /** Marksmen show a laser while they settle. */
+  get settling() {
+    return this.charge > 0;
+  }
+}
+
+export interface SquadHooks {
+  /** a round reached the player */
+  hurt: (damage: number, from: THREE.Vector3, by: EnemyKind) => void;
+  /** a round went past; strike whatever is behind */
+  stray: (from: THREE.Vector3, dir: THREE.Vector3) => void;
+  lob: (from: THREE.Vector3, vel: THREE.Vector3) => void;
+}
+
+/** Everyone hostile, plus what they know about the player. */
+export class Squad {
+  readonly enemies: Enemy[] = [];
+  level!: Level;
+  readonly eye = new THREE.Vector3();
+  /** false during the opening seconds and once the player is down */
+  engaged = false;
+  /** seconds the player has stayed in one spot */
+  camped = 0;
+  /** few left: they stop hiding */
+  last = false;
+  /** burst spacing, shrinks as levels climb */
+  tempo = 1;
+  /** path searches allowed this frame */
+  paths = 2;
+  zoom = 1;
+  private anchor = new THREE.Vector3();
+  private tmp = new THREE.Vector3();
+  private dir = new THREE.Vector3();
+
+  constructor(
+    readonly scene: THREE.Scene,
+    readonly world: World,
+    readonly player: Player,
+    private fx: Fx,
+    private audio: Audio,
+    private wardrobe: Wardrobe,
+    private hooks: SquadHooks,
+  ) {}
+
+  get alive() {
+    let n = 0;
+    for (const e of this.enemies) if (e.alive) n++;
+    return n;
+  }
+
+  begin(level: Level) {
+    this.level = level;
+    this.tempo = clamp(1.12 - level.n * 0.05, 0.55, 1);
+    this.clear();
+  }
+
+  clear() {
+    for (const e of this.enemies) {
+      e.alive = false;
+      e.body.show(false);
+      e.deadFor = 0;
+    }
+    this.camped = 0;
+  }
+
+  /** Fills a slot with a new hostile somewhere the player cannot see. */
+  spawn(kind: EnemyKind) {
+    let e = this.enemies.find((q) => !q.alive && !q.body.body.visible);
+    if (!e && this.enemies.length >= 18) {
+      // recycle the oldest body
+      e = this.enemies.filter((q) => !q.alive).sort((a, b) => b.deadFor - a.deadFor)[0];
+    }
+    if (!e) {
+      const s = new Soldier(this.wardrobe);
+      this.scene.add(s.body, s.gun);
+      e = new Enemy(s);
+      this.enemies.push(e);
+    }
+    const { phys, nav, spawns } = this.world;
+    let best: [number, number] = spawns[0];
+    let top = -Infinity;
+    for (const s of spawns) {
+      const d = Math.hypot(s[0] - this.eye.x, s[1] - this.eye.z);
+      const visible = phys.sees(this.eye.x, this.eye.y, this.eye.z, s[0], 1.5, s[1]);
+      let q = Math.random() * 16 - (visible ? 30 : 0) - (d < 15 ? 40 : 0) - Math.max(0, d - 34) * 0.5;
+      for (const o of this.enemies) if (o.alive && Math.hypot(o.pos.x - s[0], o.pos.z - s[1]) < 3) q -= 6;
+      if (q > top) {
+        top = q;
+        best = s;
+      }
+    }
+    const k = nav.nearest(best[0] + rand(-1.2, 1.2), best[1] + rand(-1.2, 1.2));
+    const x = nav.x(k);
+    const z = nav.z(k);
+    e.spawn(kind, x, nav.y[k], z, Math.atan2(x - this.player.pos.x, z - this.player.pos.z), this.level.health);
+    return e;
+  }
+
+  /** Scores a handful of random cells and returns the best firing position. */
+  spot(e: Enemy, range: [number, number]): [number, number] | null {
+    const { nav, phys, bounds } = this.world;
+    const P = this.player.pos;
+    let best: [number, number] | null = null;
+    let top = -Infinity;
+    for (let i = 0; i < 20; i++) {
+      const a = Math.random() * 6.283;
+      const r = rand(range[0], range[1]);
+      const x = clamp(P.x + Math.cos(a) * r, bounds.x0 + 0.6, bounds.x1 - 0.6);
+      const z = clamp(P.z + Math.sin(a) * r, bounds.z0 + 0.6, bounds.z1 - 0.6);
+      const k = nav.at(x, z);
+      if (!nav.ok[k]) continue;
+      const cx = nav.x(k);
+      const cz = nav.z(k);
+      const d = Math.hypot(cx - P.x, cz - P.z);
+      if (d < range[0] * 0.8) continue;
+      const clear = phys.sees(cx, nav.y[k] + 1.5, cz, this.eye.x, this.eye.y, this.eye.z);
+      let q = Math.random() + (clear ? 3 : 0) + Math.min(nav.cover(k), 3) * 0.45 - Math.hypot(cx - e.pos.x, cz - e.pos.z) / 13;
+      // flanks are welcome, the player's back is not
+      const ahead = (-(cx - P.x) * Math.sin(this.player.yaw) - (cz - P.z) * Math.cos(this.player.yaw)) / (d || 1);
+      q += ahead < -0.4 ? -1.3 : ahead < 0.55 ? 0.5 : 0;
+      for (const o of this.enemies) if (o !== e && o.alive && Math.hypot(o.target.x - cx, o.target.z - cz) < 3) q -= 2;
+      if (q > top) {
+        top = q;
+        best = [cx, cz];
+      }
+    }
+    return best;
+  }
+
+  shot(e: Enemy, landed: boolean, damage: number) {
+    const b = e.body;
+    const from = b.muzzle;
+    const dir = this.dir.subVectors(this.eye, from);
+    const d = dir.length();
+    dir.divideScalar(d);
+    const muffled = e.sees ? 0 : 0.6;
+    this.audio.play(e.kind === "rusher" ? "enemyShotgun" : e.kind === "marksman" ? "enemyLong" : "enemy", { at: from, gain: e.kind === "marksman" ? 1.3 : 0.95, rate: rand(0.95, 1.05) * (e.kind === "heavy" ? 0.88 : 1), echo: 0.4, muffled });
+    this.fx.muzzle(from, b.aimDir, e.kind === "marksman" ? 1.4 : e.kind === "rusher" ? 1.25 : 1);
+    if (landed) {
+      const to = this.tmp.copy(this.eye).addScaledVector(dir, -0.4);
+      to.y -= 0.3;
+      this.fx.tracer(from, to, true);
+      this.hooks.hurt(damage, e.pos, e.kind);
+      return;
+    }
+    // pass close enough to be felt
+    const side = rand(0.32, 1.25) * (Math.random() < 0.5 ? -1 : 1);
+    const aim = this.tmp.copy(this.eye);
+    aim.x += -dir.z * side;
+    aim.z += dir.x * side;
+    aim.y += rand(-0.5, 0.45);
+    const near = aim.clone();
+    aim.sub(from).normalize();
+    this.audio.play("whizz", { at: near, gain: 0.55, rate: rand(0.85, 1.25) });
+    this.hooks.stray(from, aim);
+    if (e.kind === "rusher") {
+      for (let i = 0; i < 3; i++) this.hooks.stray(from, aim.clone().add(new THREE.Vector3(rand(-0.06, 0.06), rand(-0.05, 0.05), rand(-0.06, 0.06))).normalize());
+    }
+  }
+
+  footstep(e: Enemy, dist: number) {
+    if (dist > 17) return;
+    const s = this.world.phys.floorSurface;
+    this.audio.play(s === "metal" ? "stepMetal" : s === "wood" ? "stepWood" : "stepStone", {
+      at: e.pos,
+      gain: e.kind === "heavy" ? 0.85 : 0.5,
+      rate: e.kind === "heavy" ? 0.74 : rand(0.92, 1.08),
+      muffled: e.sees ? 0 : 0.5,
+    });
+  }
+
+  lob(e: Enemy) {
+    const from = e.pos.clone();
+    from.y += 1.7;
+    const t = 1.15;
+    const to = this.player.pos;
+    const vel = new THREE.Vector3((to.x + rand(-1.5, 1.5) - from.x) / t, (to.y - from.y) / t + 0.5 * 9.8 * t, (to.z + rand(-1.5, 1.5) - from.z) / t);
+    this.hooks.lob(from, vel);
+    this.camped = 0;
+  }
+
+  /** Closest body along a ray. */
+  hit(o: THREE.Vector3, d: THREE.Vector3, max: number): { e: Enemy; t: number; zone: HitZone; joint: number } | null {
+    let best: { e: Enemy; t: number; zone: HitZone; joint: number } | null = null;
+    for (const e of this.enemies) {
+      if (!e.alive) continue;
+      const h = e.body.hit(o, d, best ? best.t : max);
+      if (h) best = { e, ...h };
+    }
+    return best;
+  }
+
+  /** Same test against the fallen, so they react to stray rounds. */
+  corpse(o: THREE.Vector3, d: THREE.Vector3, max: number) {
+    let best: { e: Enemy; t: number; joint: number } | null = null;
+    for (const e of this.enemies) {
+      if (e.alive || !e.body.body.visible || e.deadFor > 13) continue;
+      const h = e.body.hit(o, d, best ? best.t : max);
+      if (h) best = { e, t: h.t, joint: h.joint };
+    }
+    return best;
+  }
+
+  kill(e: Enemy, joint: number, push: THREE.Vector3, wide = false) {
+    e.alive = false;
+    e.deadFor = 0;
+    e.body.collapse(e.vel, joint, push, wide ? 1 : 0);
+    this.audio.play("bodyFall", { at: e.pos, gain: 0.8, delay: 0.42, rate: e.kind === "heavy" ? 0.8 : 1 });
+  }
+
+  update(dt: number) {
+    this.player.eye(this.eye);
+    this.paths = 2;
+    if (this.anchor.distanceToSquared(this.player.pos) > 9) {
+      this.anchor.copy(this.player.pos);
+      this.camped = 0;
+    } else this.camped += dt;
+    let bodies = 0;
+    for (const e of this.enemies) if (!e.alive && e.body.body.visible) bodies++;
+    for (const e of this.enemies) {
+      if (e.alive) e.update(dt, this);
+      else if (e.body.body.visible) {
+        e.deadFor += dt * (bodies > 7 ? 3 : 1);
+        if (e.deadFor > 14) {
+          e.body.sink(dt * 0.4);
+          if (e.deadFor > 16) e.body.show(false);
+        }
+        e.body.tumble(dt, this.world.phys);
+      }
+    }
+  }
+
+  /** Picks a kind using the level's weights. */
+  draft(): EnemyKind {
+    const mix = Object.entries(this.level.mix) as [EnemyKind, number][];
+    let r = Math.random() * mix.reduce((s, [, w]) => s + w, 0);
+    for (const [k, w] of mix) if ((r -= w) <= 0) return k;
+    return pick(mix)[0];
+  }
+}
