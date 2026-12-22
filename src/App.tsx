@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Game } from "./game/game";
 import { load, store, type Settings } from "./game/save";
 import { useGame } from "./ui/bits";
+import { lockPhoneLandscape } from "./ui/phone";
 import { Hud } from "./ui/Hud";
 import { Menu } from "./ui/Menu";
 import { Cleared, ControlsSheet, Down, Pause, SettingsSheet } from "./ui/Panels";
@@ -94,6 +95,14 @@ export default function App() {
     store({ settings: s });
     game?.tune(s);
   };
+
+  // Phones: the first tap anywhere is our one browser-allowed moment to go
+  // fullscreen + landscape (the Play button re-arms it). No-op on desktop.
+  useEffect(() => {
+    const go = () => void lockPhoneLandscape();
+    window.addEventListener("pointerdown", go, { once: true });
+    return () => window.removeEventListener("pointerdown", go);
+  }, []);
 
   return (
     <div className="fixed inset-0 overflow-hidden bg-ink">

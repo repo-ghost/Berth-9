@@ -374,6 +374,7 @@ export class Game {
     this.r.toneMapping = THREE.NoToneMapping;
     this.r.shadowMap.enabled = true;
     this.r.shadowMap.type = THREE.PCFShadowMap;
+    this.r.shadowMap.autoUpdate = false; // manual: gated per-frame in draw() from World flags
     this.quality = settings.quality === "auto" ? guess(this.r.getContext()) : settings.quality;
     this.input = new Input(host);
     this.input.touch = this.shown.touch;
@@ -647,7 +648,15 @@ export class Game {
     l.shock = this.shock;
     // goggles blink as they drop into place
     l.fade = clamp(this.fade + (this.nvgT < 0.22 ? 1 - Math.abs(this.nvgT / 0.11 - 1) : 0), 0, 1);
-    this.post.render(this.scene, this.cam, l);
+    // Open the shadow gate only when a light was actually flagged (apply /
+    // refreshShadows / live movement in World.update). Otherwise Three.js
+    // reuses the cached shadow maps — identical pixels, no re-render cost.
+    this.r.shadowMap.needsUpdate = this.world.shadowPending();
+    // Reflections cost a second full render: skip when the env has no wet
+    // mirror factor, and while paused (the scene is frozen, last frame's
+    // reflection texture stays valid). The governor's own ease() flag is
+    // still honoured inside Post.
+    this.post.render(this.scene, this.cam, l, e.mirror > 0.001 && !this.shown.paused);
   }
 
   /* -------------------------------------------------------------- menu */

@@ -61,6 +61,9 @@ export class Post {
   private final: Pass;
   private mirrorRT: THREE.WebGLRenderTarget | null = null;
   private mirrorCam = new THREE.PerspectiveCamera();
+  private frustum = new THREE.Frustum();
+  private proj = new THREE.Matrix4();
+  private corner = new THREE.Vector3();
   private spatter = makeSpatter();
   private w = 1;
   private h = 1;
@@ -276,9 +279,27 @@ export class Post {
   private reflections = true;
 
   /** Renders the world upside down for the puddles. */
-  private mirror(scene: THREE.Scene, cam: THREE.PerspectiveCamera) {
+  private mirror(scene: THREE.Scene, cam: THREE.PerspectiveCamera, reflect = true) {
     const rt = this.mirrorRT;
-    if (!rt || !this.reflections) {
+    if (!rt || !this.reflections || !reflect) {
+      U.uReflectOn.value = 0;
+      return;
+    }
+    // Exact saving: if every frustum corner is above y=0.25, the ground
+    // plane (and therefore every puddle) is outside the view - the
+    // reflection cannot appear in this frame, so skip the second render.
+    cam.updateMatrixWorld();
+    this.proj.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+    this.frustum.setFromProjectionMatrix(this.proj);
+    let above = true;
+    for (let i = 0; i < 8; i++) {
+      this.corner.set(i & 1 ? 1 : -1, i & 2 ? 1 : -1, i & 4 ? 1 : -1).unproject(cam);
+      if (this.corner.y <= 0.25) {
+        above = false;
+        break;
+      }
+    }
+    if (above) {
       U.uReflectOn.value = 0;
       return;
     }
@@ -307,12 +328,15 @@ export class Post {
     U.uReflectOn.value = 1;
   }
 
-  render(scene: THREE.Scene, cam: THREE.PerspectiveCamera, look: Look) {
+  render(scene: THREE.Scene, cam: THREE.PerspectiveCamera, look: Look, reflect = true) {
     const r = this.r;
     r.autoClear = false;
-    r.shadowMap.autoUpdate = false;
-    r.shadowMap.needsUpdate = true;
-    this.mirror(scene, cam);
+    // Shadow maps are NOT force-refreshed here anymore: the game sets
+    // shadowMap.needsUpdate from the World's dirty flags (sun flagged while
+    // the live sim runs, lamps flagged selectively), so frames where no
+    // caster moved — pause screens, frozen scenes — reuse the cached maps
+    // bit-for-bit instead of re-rendering every shadow light.
+    this.mirror(scene, cam, reflect);
     r.setRenderTarget(this.rt);
     r.clear();
     r.render(scene, cam);

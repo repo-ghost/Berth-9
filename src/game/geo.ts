@@ -345,4 +345,51 @@ export class Batch {
     g.computeBoundingSphere();
     return g;
   }
+
+  /**
+   * Same soup, split into spatial chunks (by triangle centroid, XZ cells).
+   * Every triangle lands in exactly one chunk with identical attributes, so
+   * the rendered pixels are unchanged - but each chunk gets a tight bounding
+   * sphere, letting frustum culling skip off-screen parts of the yard
+   * instead of drawing one map-sized mesh that always intersects.
+   */
+  buildChunked(cell = 16, withWear = false) {
+    if (this.idx.length === 0) return [this.build(withWear)];
+    const buckets = new Map<string, number[]>();
+    for (let i = 0; i < this.idx.length; i += 3) {
+      const a = this.idx[i] * 3, b = this.idx[i + 1] * 3, c = this.idx[i + 2] * 3;
+      const cx = (this.pos[a] + this.pos[b] + this.pos[c]) / 3;
+      const cz = (this.pos[a + 2] + this.pos[b + 2] + this.pos[c + 2]) / 3;
+      const key = `${Math.floor(cx / cell)},${Math.floor(cz / cell)}`;
+      let bucket = buckets.get(key);
+      if (!bucket) buckets.set(key, (bucket = []));
+      bucket.push(this.idx[i], this.idx[i + 1], this.idx[i + 2]);
+    }
+    const geos: THREE.BufferGeometry[] = [];
+    for (const ids of buckets.values()) {
+      const remap = new Map<number, number>();
+      const pos: number[] = [], nrm: number[] = [], col: number[] = [], wear: number[] = [], idx: number[] = [];
+      for (const id of ids) {
+        let n = remap.get(id);
+        if (n === undefined) {
+          n = remap.size;
+          remap.set(id, n);
+          pos.push(this.pos[id * 3], this.pos[id * 3 + 1], this.pos[id * 3 + 2]);
+          nrm.push(this.nrm[id * 3], this.nrm[id * 3 + 1], this.nrm[id * 3 + 2]);
+          col.push(this.col[id * 3], this.col[id * 3 + 1], this.col[id * 3 + 2]);
+          if (withWear) wear.push(this.wear[id]);
+        }
+        idx.push(n);
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute("normal", new THREE.Float32BufferAttribute(nrm, 3));
+      g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+      if (withWear) g.setAttribute("wear", new THREE.Float32BufferAttribute(wear, 1));
+      g.setIndex(idx);
+      g.computeBoundingSphere();
+      geos.push(g);
+    }
+    return geos;
+  }
 }

@@ -1,3 +1,9 @@
+# Berth 9 — GitHub Pages deployment (single-branch model)
+#
+# `main` is the ONLY production branch. Work happens on short-lived
+# branches and lands here by pull request; every push to `main`
+# rebuilds the game and redeploys https://repo-ghost.github.io/Berth-9/
+# automatically. Feature/session branches never deploy directly.
 name: Deploy to GitHub Pages
 
 on:
@@ -5,23 +11,27 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# Least privilege: read the repo, write Pages, mint the OIDC token.
 permissions:
   contents: read
   pages: write
   id-token: write
 
+# Serialize deployments; never cancel one mid-flight.
 concurrency:
   group: pages
   cancel-in-progress: false
 
 jobs:
   build:
+    name: Build
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Set up Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -30,22 +40,25 @@ jobs:
       - name: Build static site
         run: npm run build
       - name: Configure Pages
-        uses: actions/configure-pages@v5
+        uses: actions/configure-pages@v6
         with:
-          # create the Pages site (source: GitHub Actions) if it does not exist yet
+          # Create the Pages site (source: GitHub Actions) if it does
+          # not exist yet; a no-op once the owner has enabled it.
           enablement: true
       - name: Upload artifact
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           path: dist
 
   deploy:
+    name: Deploy
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5

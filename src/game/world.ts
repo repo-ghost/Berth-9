@@ -1277,24 +1277,40 @@ export class World {
     const tint = new THREE.Color();
     for (const [key, { m, tint: t }] of this.slots) {
       const [shape, l] = key.split("|");
-      const mesh = new THREE.InstancedMesh(shapes[shape], mats[+l], m.length);
+      // One InstancedMesh per map cell: same geometry/material/instances,
+      // but each cell's bounding sphere lets frustum culling skip the
+      // containers behind the camera instead of drawing every instance.
+      const cells = new Map<string, number[]>();
       m.forEach((q, i) => {
-        mesh.setMatrixAt(i, q);
-        mesh.setColorAt(i, tint.setRGB(t[i], t[i], t[i] * 0.99));
+        const k = `${Math.floor(q.elements[12] / 16)},${Math.floor(q.elements[14] / 16)}`;
+        let list = cells.get(k);
+        if (!list) cells.set(k, (list = []));
+        list.push(i);
       });
-      mesh.castShadow = shape !== "far";
-      mesh.receiveShadow = shape !== "far";
-      mesh.computeBoundingSphere();
-      this.group.add(mesh);
+      for (const list of cells.values()) {
+        const mesh = new THREE.InstancedMesh(shapes[shape], mats[+l], list.length);
+        list.forEach((src, i) => {
+          mesh.setMatrixAt(i, m[src]);
+          mesh.setColorAt(i, tint.setRGB(t[src], t[src], t[src] * 0.99));
+        });
+        mesh.castShadow = shape !== "far";
+        mesh.receiveShadow = shape !== "far";
+        mesh.computeBoundingSphere();
+        this.group.add(mesh);
+      }
     }
   }
 
   private props() {
     const { solid, metal, stone } = this.batches;
     const add = (b: Batch, m: THREE.Material) => {
-      const mesh = new THREE.Mesh(b.build(), m);
-      mesh.castShadow = mesh.receiveShadow = true;
-      this.group.add(mesh);
+      // Chunked: identical triangles/materials, tight per-chunk bounds so
+      // off-screen yard sections are frustum-culled instead of always drawn.
+      for (const g of b.buildChunked(16)) {
+        const mesh = new THREE.Mesh(g, m);
+        mesh.castShadow = mesh.receiveShadow = true;
+        this.group.add(mesh);
+      }
     };
     add(solid, weathered({ vertexColors: true, roughness: 0.7, metalness: 0.02 }, { grime: 0.7, bump: 0.25 }));
     add(metal, weathered({ vertexColors: true, roughness: 0.46, metalness: 0.55 }, { grime: 0.75, bump: 0.18 }));
@@ -1729,6 +1745,7 @@ export class World {
   private lighting() {
     const s = this.sun;
     s.castShadow = true;
+    s.shadow.autoUpdate = false; // manual: flagged in update() while live, and by apply()/refreshShadows()
     const n = this.quality === "high" ? 3072 : this.quality === "medium" ? 2048 : 1024;
     s.shadow.mapSize.set(n, n);
     const c = s.shadow.camera;
@@ -1807,8 +1824,19 @@ export class World {
     this.sun.shadow.needsUpdate = true;
   }
 
+  /** True when any shadow light has been flagged since the last shadow render. */
+  shadowPending() {
+    if (this.sun.shadow.needsUpdate) return true;
+    for (const l of this.lamps) if (l.light.shadow.needsUpdate) return true;
+    return false;
+  }
+
   update(dt: number, eye: THREE.Vector3, live: boolean) {
     const e = this.env;
+    // The live sim may have moved shadow casters (soldiers, ragdolls), so the
+    // sun map must refresh. When paused the sim does not step and update()
+    // is not called: nothing moved, the cached sun map is reused exactly.
+    if (live) this.sun.shadow.needsUpdate = true;
     U.uTime.value += dt;
     const t = U.uTime.value;
     if (e.storm > 0) {
