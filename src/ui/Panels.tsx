@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import type { Game, Report } from "../game/game";
 import type { Settings } from "../game/save";
 import { cn } from "../utils/cn";
-import { Button, Key, minutes, number, Sheet } from "./bits";
+import { Button, Key, keyLabel, minutes, number, Sheet } from "./bits";
 
 /* ------------------------------------------------------------------ settings */
 
@@ -43,12 +43,20 @@ const QUALITY: [Settings["quality"], string][] = [
   ["high", "High"],
 ];
 
+const COLORBLIND: [Settings["colorblind"], string][] = [
+  ["off", "Off"],
+  ["deuteranopia", "Deutan"],
+  ["protanopia", "Protan"],
+  ["tritanopia", "Tritan"],
+];
+
 export function SettingsSheet({ settings, onChange, onClose, inRun }: { settings: Settings; onChange: (s: Settings) => void; onClose: () => void; inRun: boolean }) {
   const put = (p: Partial<Settings>) => onChange({ ...settings, ...p });
   return (
     <Sheet title="Settings" onClose={onClose}>
       <div className="space-y-4">
         <Fader label="Look speed" value={settings.sensitivity} min={0.2} max={2.6} text={settings.sensitivity.toFixed(1)} onChange={(sensitivity) => put({ sensitivity })} />
+        <Fader label="Field of view" value={settings.fov} min={55} max={95} text={String(Math.round(settings.fov))} onChange={(fov) => put({ fov: Math.round(fov) })} />
         <Fader label="Volume" value={settings.volume} min={0} max={1} text={`${Math.round(settings.volume * 100)}%`} onChange={(volume) => put({ volume })} />
         <Fader label="Music" value={settings.music} min={0} max={1} text={`${Math.round(settings.music * 100)}%`} onChange={(music) => put({ music })} />
         <label className="flex min-h-11 items-center justify-between text-lg font-semibold">
@@ -60,6 +68,26 @@ export function SettingsSheet({ settings, onChange, onClose, inRun }: { settings
           <input type="checkbox" className="size-6 accent-paint" checked={settings.adsToggle} onChange={(e) => put({ adsToggle: e.target.checked })} />
         </label>
         <p className="-mt-2 text-ash">Click right mouse to aim in and out, instead of holding it. Off is the classic hold.</p>
+        <fieldset>
+          <legend className="text-lg font-semibold">Colorblind mode</legend>
+          <div className="mt-2 grid grid-cols-4 gap-1">
+            {COLORBLIND.map(([id, name]) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={settings.colorblind === id}
+                onClick={() => put({ colorblind: id })}
+                className={cn(
+                  "min-h-11 rounded-xs px-1 text-sm font-semibold transition-colors",
+                  settings.colorblind === id ? "bg-paint text-ink" : "bg-bone/10 enabled:hover:bg-bone/25",
+                )}
+              >
+                {name}
+              </button>
+            ))}
+          </div>
+          <p className="mt-2 text-ash">Shifts the 3D view colors for red-green and blue-yellow color blindness.</p>
+        </fieldset>
         <fieldset disabled={inRun}>
           <legend className="text-lg font-semibold">Graphics</legend>
           <div className="mt-2 grid grid-cols-4 gap-1">
@@ -88,28 +116,30 @@ export function SettingsSheet({ settings, onChange, onClose, inRun }: { settings
 
 /* ------------------------------------------------------------------ controls */
 
-const MOUSE: [string, string[]][] = [
-  ["Move", ["W", "A", "S", "D"]],
-  ["Look", ["Mouse"]],
-  ["Fire", ["Left click"]],
-  ["Aim", ["Right click"]],
-  ["Sprint", ["Shift"]],
-  ["Jump or climb", ["Space"]],
-  ["Crouch, or slide while sprinting", ["C"]],
-  ["Reload", ["R"]],
-  ["Change weapon", ["Q", "1", "2"]],
-  ["Throw frag", ["G"]],
-  ["Melee", ["V"]],
-  ["Air strike, when ready", ["X"]],
-  ["Night vision", ["N"]],
-  ["Pause", ["Esc", "P"]],
-  // TEMPORARY screenshot taker — remove this row with Game.takeShot()
-  ["Screenshot", ["F9"]],
-];
-const BARE: [string, string[]][] = [
-  ["Look", ["←", "↑", "→", "↓"]],
-  ["Fire", ["F", "Enter"]],
-  ["Aim on or off", ["E"]],
+interface BindRow {
+  label: string;
+  ids: string[];
+  fixed?: string[];
+}
+
+const MOUSE: BindRow[] = [
+  { label: "Move", ids: ["up", "left", "down", "right"] },
+  { label: "Look", ids: [], fixed: ["Mouse"] },
+  { label: "Fire", ids: ["fire"], fixed: ["Left click"] },
+  { label: "Aim", ids: [], fixed: ["Right click"] },
+  { label: "Aim toggle key", ids: ["aimKey"] },
+  { label: "Sprint", ids: ["sprint"] },
+  { label: "Jump or climb", ids: ["jump"] },
+  { label: "Crouch, or slide while sprinting", ids: ["crouch"] },
+  { label: "Reload", ids: ["reload"] },
+  { label: "Change weapon", ids: ["swap", "primary", "sidearm"] },
+  { label: "Throw frag", ids: ["frag"] },
+  { label: "Melee", ids: ["melee"] },
+  { label: "Air strike, when ready", ids: ["strike"] },
+  { label: "Night vision", ids: ["nvg"] },
+  { label: "Inspect", ids: ["inspect"] },
+  { label: "Pause", ids: [], fixed: ["Esc", "P"] },
+  { label: "Screenshot", ids: [], fixed: ["F9"] },
 ];
 
 function Rows({ list }: { list: [string, string[]][] }) {
@@ -129,15 +159,105 @@ function Rows({ list }: { list: [string, string[]][] }) {
   );
 }
 
-export function ControlsSheet({ touch, onClose }: { touch: boolean; onClose: () => void }) {
+/** Remappable bindings: click a chip, then press a key (Esc cancels, Backspace unbinds). */
+function BindRows({
+  settings,
+  touch,
+  listening,
+  onPress,
+}: {
+  settings: Settings;
+  touch: boolean;
+  listening: string | null;
+  onPress: (id: string) => void;
+}) {
+  const chip = (id: string) => {
+    const label = keyLabel(settings.keys[id] ?? "");
+    if (touch) return <Key key={id}>{label}</Key>;
+    const active = listening === id;
+    return (
+      <button
+        key={id}
+        type="button"
+        aria-pressed={active}
+        onClick={() => onPress(id)}
+        className={cn(
+          "inline-flex min-h-7 min-w-7 items-center justify-center rounded-xs px-1.5 py-0.5 font-sans text-sm font-semibold transition-colors",
+          active ? "animate-pulse bg-paint text-ink" : "bg-bone/14 hover:bg-bone/30",
+        )}
+      >
+        {active ? "press a key…" : label}
+      </button>
+    );
+  };
+  return (
+    <dl className="divide-y divide-bone/10">
+      {MOUSE.map((row) => (
+        <div key={row.label} className="flex min-h-10 items-center justify-between gap-4 py-1.5">
+          <dt className="font-medium">{row.label}</dt>
+          <dd className="flex shrink-0 flex-wrap justify-end gap-1">
+            {row.ids.map(chip)}
+            {row.fixed?.map((k) => (
+              <Key key={k}>{k}</Key>
+            ))}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+export function ControlsSheet({
+  touch,
+  settings,
+  onChange,
+  onClose,
+}: {
+  touch: boolean;
+  settings: Settings;
+  onChange: (s: Settings) => void;
+  onClose: () => void;
+}) {
+  const [listening, setListening] = useState<string | null>(null);
+
+  // while listening, the next keydown becomes the binding (Esc cancels, Backspace unbinds)
+  useEffect(() => {
+    if (!listening) return;
+    const grab = (e: KeyboardEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.code === "Escape") {
+        setListening(null);
+        return;
+      }
+      const code = e.code === "Backspace" ? "" : e.code;
+      const keys = { ...settings.keys };
+      if (code)
+        for (const id of Object.keys(keys))
+          if (keys[id] === code) keys[id] = "";
+      keys[listening] = code;
+      onChange({ ...settings, keys });
+      setListening(null);
+    };
+    window.addEventListener("keydown", grab, { capture: true });
+    return () => window.removeEventListener("keydown", grab, { capture: true });
+  }, [listening, settings, onChange]);
+
+  const bare: [string, string[]][] = [
+    ["Look", ["←", "↑", "→", "↓"]],
+    ["Fire", [keyLabel(settings.keys.fire ?? ""), "Enter"]],
+    ["Aim on or off", [keyLabel(settings.keys.aimKey ?? "")]],
+  ];
+
   return (
     <Sheet title="Controls" onClose={onClose}>
       <div className="flex flex-col gap-7">
         <section className={touch ? "order-2" : ""}>
           <h3 className="mb-1 text-xl font-bold text-paint">Mouse and keyboard</h3>
-          <Rows list={MOUSE} />
+          <BindRows settings={settings} touch={touch} listening={listening} onPress={(id) => setListening(id)} />
+          {!touch && <p className="mt-2 text-ash">Click a binding, then press a key. Backspace unbinds, Esc cancels. Mouse buttons stay fixed.</p>}
           <h3 className="mt-6 mb-1 text-xl font-bold text-paint">Keyboard only</h3>
-          <Rows list={BARE} />
+          <Rows list={bare} />
           <p className="mt-2 text-ash">Everything else stays the same. Aiming gets a little help without a mouse.</p>
         </section>
         <section>

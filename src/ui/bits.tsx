@@ -72,6 +72,44 @@ export function Key({ children }: { children: ReactNode }) {
   );
 }
 
+/** Human label for a KeyboardEvent.code: "KeyW" -> "W", "ShiftLeft" -> "Shift", "" -> unbound dash. */
+export function keyLabel(code: string): string {
+  if (!code) return "—";
+  const named: Record<string, string> = {
+    Space: "Space",
+    ShiftLeft: "Shift",
+    ShiftRight: "Shift",
+    ControlLeft: "Ctrl",
+    ControlRight: "Ctrl",
+    AltLeft: "Alt",
+    AltRight: "Alt",
+    ArrowUp: "↑",
+    ArrowDown: "↓",
+    ArrowLeft: "←",
+    ArrowRight: "→",
+    Escape: "Esc",
+    Backspace: "⌫",
+    Enter: "Enter",
+    Tab: "Tab",
+    CapsLock: "Caps",
+    Comma: ",",
+    Period: ".",
+    Minus: "-",
+    Equal: "=",
+    BracketLeft: "[",
+    BracketRight: "]",
+    Semicolon: ";",
+    Quote: "'",
+    Slash: "/",
+    Backquote: "`",
+  };
+  if (named[code]) return named[code];
+  if (code.startsWith("Key")) return code.slice(3);
+  if (code.startsWith("Digit")) return code.slice(5);
+  if (code.startsWith("Numpad")) return "Num " + code.slice(6);
+  return code;
+}
+
 /* ------------------------------------------------------------------ icons, one 24 px grid */
 /* Touch-button glyphs drawn after modern mobile shooters: bold filled
    accents inside a clean stroke, readable at a glance mid-fight. */

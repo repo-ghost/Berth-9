@@ -47,6 +47,7 @@ export interface Look {
   hurt: number;
   low: number;
   nvg: number;
+  colorblind: number;
   ads: number;
   flash: number;
   shock: number;
@@ -133,6 +134,7 @@ export class Post {
         uHurt: { value: 0 },
         uLow: { value: 0 },
         uNvg: { value: 0 },
+        uDalton: { value: 0 },
         uAds: { value: 0 },
         uFlash: { value: 0 },
         uShock: { value: 0 },
@@ -142,7 +144,7 @@ export class Post {
       /* glsl */ `
       uniform sampler2D tScene, tDepth, tBloom, tSpatter;
       uniform vec2 uRes, uClip;
-      uniform float uTime, uExposure, uSat, uContrast, uHurt, uLow, uNvg, uAds, uFlash, uShock, uFade;
+      uniform float uTime, uExposure, uSat, uContrast, uHurt, uLow, uNvg, uAds, uFlash, uShock, uFade, uDalton;
       uniform vec3 uShadows, uHighlights;
       varying vec2 vUv;
       float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -200,30 +202,45 @@ export class Post {
         col = mix(col, bloom, .075 + .1 * uNvg);
         float seed = hash(gl_FragCoord.xy + fract(uTime * 7.13) * 511.);
         float r2 = dot(c, c) / (asp * asp + 1.);
-        vec3 o;
-        if (uNvg > .5) {
-          float l = dot(col, vec3(.34, .5, .24)) * uExposure * 5.2;
-          l = 1. - exp(-l * 1.9);
-          l = mix(l, l * l * (3. - 2. * l), .35);
-          l += (seed - .5) * (.15 - .09 * l);
-          l += (hash(floor(gl_FragCoord.xy / 2.) + floor(uTime * 24.)) > .9985 ? .3 : 0.) * (1. - l);
-          o = mix(vec3(.012, .04, .032), vec3(.70, 1., .80), clamp(l, 0., 1.));
-          o = pow(o, vec3(1.12));
+        // night-vision grade from the raw frame (uNvg is the 0..1 flip amount)
+        float nl = dot(col, vec3(.34, .5, .24)) * uExposure * 5.2;
+        nl = 1. - exp(-nl * 1.9);
+        nl = mix(nl, nl * nl * (3. - 2. * nl), .35);
+        nl += (seed - .5) * (.15 - .09 * nl);
+        nl += (hash(floor(gl_FragCoord.xy / 2.) + floor(uTime * 24.)) > .9985 ? .3 : 0.) * (1. - nl);
+        vec3 oG = mix(vec3(.012, .04, .032), vec3(.70, 1., .80), clamp(nl, 0., 1.));
+        oG = pow(oG, vec3(1.12));
+        // normal grade
+        col *= uExposure;
+        vec3 oN = aces(col * 1.35);
+        oN = pow(oN, vec3(1. / 2.2));
+        float l = dot(oN, vec3(.2126, .7152, .0722));
+        oN = mix(vec3(l), oN, uSat * (1. - uLow * .8));
+        oN = (oN - .5) * uContrast + .5;
+        oN += (uShadows - .04) * .42 * (1. - smoothstep(0., .5, l));
+        oN *= mix(vec3(1.), uHighlights / max(uHighlights.g, .01), smoothstep(.35, .95, l) * .75);
+        oN *= 1. - .44 * smoothstep(.12, 1.02, r2);
+        oN += (seed - .5) * mix(.052, .02, l);
+        // goggles swinging: grades cross-fade while the tubes open, then a landing glow
+        vec3 o = mix(oN, oG, smoothstep(.12, .88, uNvg));
+        if (uNvg > .001) {
           float x = abs(c.x) - .36 * min(asp / 1.7, 1.);
-          float tube = length(vec2(max(x, 0.), c.y)) ;
+          float tube = length(vec2(max(x, 0.), c.y));
           float lim = mix(1.02, 1.3, step(asp, 1.));
-          o *= smoothstep(lim + .26, lim - .1, tube);
-        } else {
-          col *= uExposure;
-          o = aces(col * 1.35);
-          o = pow(o, vec3(1. / 2.2));
-          float l = dot(o, vec3(.2126, .7152, .0722));
-          o = mix(vec3(l), o, uSat * (1. - uLow * .8));
-          o = (o - .5) * uContrast + .5;
-          o += (uShadows - .04) * .42 * (1. - smoothstep(0., .5, l));
-          o *= mix(vec3(1.), uHighlights / max(uHighlights.g, .01), smoothstep(.35, .95, l) * .75);
-          o *= 1. - .44 * smoothstep(.12, 1.02, r2);
-          o += (seed - .5) * mix(.052, .02, l);
+          lim *= mix(.45, 1., smoothstep(0., .75, uNvg));
+          o *= mix(1., smoothstep(lim + .26, lim - .1, tube), smoothstep(.05, .6, uNvg));
+          o += oG * exp(-pow((uNvg - .8) / .09, 2.)) * .3;
+        }
+        if (uDalton > .5) {
+          // daltonize: simulate the confusion, push the error into preserved channels
+          mat3 sim;
+          if (uDalton < 1.5) sim = mat3(.625, .7, 0., .375, .3, .3, 0., 0., .7);
+          else if (uDalton < 2.5) sim = mat3(.567, .558, 0., .433, .442, .242, 0., 0., .758);
+          else sim = mat3(.95, 0., 0., .05, .433, .475, 0., .567, .525);
+          vec3 err = o - sim * o;
+          if (uDalton < 2.5) o += vec3(0., .7 * err.r + .3 * err.g, .7 * err.r + .3 * err.b);
+          else o += vec3(.3 * err.r + .7 * err.b, .3 * err.g + .7 * err.b, 0.);
+          o = clamp(o, 0., 1.);
         }
         if (uHurt > .003 || uLow > .003) {
           float s = texture2D(tSpatter, uv).r;
@@ -367,6 +384,7 @@ export class Post {
     u.uLow.value = look.low;
     u.uNvg.value = look.nvg;
     u.uAds.value = look.ads;
+    u.uDalton.value = look.colorblind;
     u.uFlash.value = look.flash;
     u.uShock.value = look.shock;
     u.uFade.value = look.fade;
