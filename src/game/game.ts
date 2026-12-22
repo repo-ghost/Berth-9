@@ -442,6 +442,7 @@ export class Game {
   tune(s: Settings) {
     this.input.sensitivity = s.sensitivity;
     this.input.invert = s.invert;
+    this.input.adsToggle = s.adsToggle;
     this.audio.setVolume(s.volume, s.music);
   }
 
@@ -912,6 +913,7 @@ export class Game {
     this.light(l.env);
     this.vm.reset(this.slot);
     this.vm.root.visible = true;
+    this.held = false;
     this.input.release();
     this.input.active = true;
     this.input.capture();
@@ -935,6 +937,7 @@ export class Game {
 
   resume() {
     if (!this.shown.paused) return;
+    this.held = false;
     this.input.active = true;
     this.input.capture();
     this.audio.wake();
