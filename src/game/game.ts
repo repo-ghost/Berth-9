@@ -127,6 +127,7 @@ interface Spec {
 
 const HEAD = 3.5;
 const LIMB = 0.8;
+const LEGS = 0.75;
 
 const SPECS: Spec[] = [
   { name: "Kessary K4", auto: true, size: 30, reserve: 150, cap: 270, rate: 0.075, damage: 34, hip: 2.3, aimed: 0.14, raise: 0.21, fov: 44, kick: [0.4, 0.15], clips: ["carbine", "carbineEmpty"], sound: "rifle" },
@@ -519,7 +520,7 @@ export class Game {
       this.scene.add(s.body, s.gun);
       this.cast.push({
         s,
-        m: { pos: new THREE.Vector3(), vel: new THREE.Vector3(), yaw: 0, pitch: 0, crouch: 0, aim: 0, kick: 0, jolt: new THREE.Vector3() },
+        m: { pos: new THREE.Vector3(), vel: new THREE.Vector3(), yaw: 0, pitch: 0, crouch: 0, downed: 0, aim: 0, kick: 0, jolt: new THREE.Vector3() },
       });
     }
 
@@ -1401,7 +1402,7 @@ export class Game {
       end.copy(o).addScaledVector(d, hit.t);
       const far = hit.t > 45 ? 0.8 : 1;
       this.landed++;
-      this.wound(hit.e, damage * far * (hit.zone === "head" ? HEAD : hit.zone === "limb" ? LIMB : 1), hit.zone, hit.joint, end, d, "shot");
+      this.wound(hit.e, damage * far * (hit.zone === "head" ? HEAD : hit.zone === "limb" ? LIMB : hit.zone === "legs" ? LEGS : 1), hit.zone, hit.joint, end, d, "shot");
     } else {
       const c = squad.corpse(o, d, max);
       end.copy(o).addScaledVector(d, c ? c.t : max);
@@ -1467,6 +1468,22 @@ export class Game {
   private wound(e: Enemy, damage: number, zone: HitZone, joint: number, p: THREE.Vector3, d: THREE.Vector3, how: How) {
     if (!e.alive) return;
     e.hp -= damage;
+    // Legged: a hit low enough to drop the soldier (lethal, or under 30%
+    // health) knocks him down instead of killing him — he fights on from
+    // the ground with his sidearm until actually finished.
+    if (how === "shot" && zone === "legs" && !e.downed && e.hp < e.max * 0.3) {
+      this.fx.strike(p, d, false);
+      this.audio.play("hitBody", { at: p, gain: 0.8 });
+      e.jolt(d, 1.7);
+      e.enterDowned();
+      this.audio.play("cloth", { at: e.pos, gain: 0.7 });
+      this.emit({ type: "hit", kill: false, head: false });
+      this.audio.play("tick", { gain: 0.42, bus: "ui" });
+      const lines = [{ text: "Legged — last stand", points: 25 }];
+      this.score += 25;
+      this.emit({ type: "score", lines });
+      return;
+    }
     const dead = e.hp <= 0;
     if (how === "shot" || how === "melee") {
       const plated = e.kind === "heavy" && !dead;
@@ -1485,6 +1502,7 @@ export class Game {
     this.audio.play("kill", { gain: 0.5, bus: "ui", delay: 0.03 });
 
     const lines = [{ text: NAMES[e.kind], points: TRAITS[e.kind].points }];
+    if (e.downed) lines.push({ text: "Last stand ended", points: 50 });
     this.kills++;
     if (zone === "head") {
       this.heads++;

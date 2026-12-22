@@ -392,13 +392,21 @@ export function buildPistol(): Weapon {
 }
 
 /** Rifle carried by the enemy: curved magazine, timber furniture, one merged mesh. Metres, grip at the origin. */
-export function buildEnemyRifle(kind: "rifle" | "shotgun" | "long" | "lmg") {
+export function buildEnemyRifle(kind: "rifle" | "shotgun" | "long" | "lmg" | "pistol") {
   const b = new Batch();
   b.origin = new THREE.Matrix4().makeScale(MM, MM, MM);
   const steel = 0x1c1d1f;
   const wood = kind === "rifle" ? 0x4a2c18 : 0x17181a;
   const add = (p: V2[], half: number, c: number, col: number) => b.add(prism(p, half, c), col);
   const tube = (r: number, f0: number, f1: number, u: number, col: number) => b.add(lathe([[0, f0], [r, f0], [r, f1], [0, f1]], 10, 0), col, at(0, u, 0));
+  if (kind === "pistol") {
+    // sidearm drawn when a soldier is legged and fighting from the ground
+    add([[-45, 18], [-45, 58], [130, 58], [130, 20]], 11, 2, steel);
+    add([[-25, 20], [-55, 18], [-70, -74], [-38, -80]], 10, 3, 0x1c1a17);
+    tube(6, 120, 205, 40, steel);
+    b.box(8, 12, 8, 0, 66, -150, steel);
+    return b.build(true);
+  }
   const len = kind === "long" ? 640 : kind === "shotgun" ? 430 : 480;
   add([[-60, 20], [-60, 66], [190, 70], [190, 24]], 18, 3, steel);
   add([[-20, 20], [-56, 20], [-78, -80], [-46, -86]], 14, 4, wood);

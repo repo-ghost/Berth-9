@@ -44,6 +44,9 @@ export class Enemy {
   sees = false;
   /** still carrying ammunition the player can take */
   loot = false;
+  /** legged and fighting from the ground with a sidearm (last stand) */
+  downed = false;
+  private downedT = 0;
   /** preferred flank side relative to the player's facing (-1 left, 0 frontal, 1 right) */
   flank = 1;
   /** current burst is suppression: tight near-misses meant to pin the player down */
@@ -74,7 +77,7 @@ export class Enemy {
   private m: Motion;
 
   constructor(readonly body: Soldier) {
-    this.m = { pos: this.pos, vel: this.vel, yaw: 0, pitch: 0, crouch: 0, aim: 0, kick: 0, jolt: new THREE.Vector3() };
+    this.m = { pos: this.pos, vel: this.vel, yaw: 0, pitch: 0, crouch: 0, downed: 0, aim: 0, kick: 0, jolt: new THREE.Vector3() };
   }
 
   spawn(kind: EnemyKind, x: number, y: number, z: number, yaw: number, health: number) {
@@ -92,6 +95,9 @@ export class Enemy {
     this.seen = 0;
     this.unseen = 9;
     this.crouch = this.aim = this.kick = this.charge = this.burst = 0;
+    this.downed = false;
+    this.downedT = 0;
+    this.body.armPistol(false);
     this.flank = kind === "shield" ? 0 : Math.random() < 0.5 ? -1 : 1;
     this.suppress = false;
     this.path = null;
@@ -121,6 +127,18 @@ export class Enemy {
     // under fire: get low and find better cover soon rather than standing in the open
     if (Math.random() < 0.5) this.low = true;
     this.hold = Math.min(this.hold, rand(0.3, 1.1));
+  }
+
+  /** Legged: knocked to the ground, fights on with the sidearm until finished. */
+  enterDowned() {
+    if (this.downed || !this.alive) return;
+    this.downed = true;
+    this.hp = Math.max(this.hp, Math.round(this.max * 0.25));
+    this.path = null;
+    this.burst = 0;
+    this.charge = 0;
+    this.rest = rand(0.5, 0.9); // a beat to get the pistol up
+    this.body.armPistol(true);
   }
 
   update(dt: number, w: Squad) {
@@ -164,13 +182,14 @@ export class Enemy {
     this.aim = damp(this.aim, ready ? 1 : 0, 8, dt);
     const ty = w.eye.y - 0.32 - (this.pos.y + lerp(1.45, 0.95, this.crouch));
     this.pitch = damp(this.pitch, alert ? Math.atan2(ty, Math.max(1, dist)) : 0, 9, dt);
-    const wantCrouch = this.low || (this.kind === "shield" && this.burst > 0);
+    const wantCrouch = !this.downed && (this.low || (this.kind === "shield" && this.burst > 0));
     this.crouch = damp(this.crouch, wantCrouch && speed < 0.5 && !(alert && this.headOnly && this.kind !== "heavy") ? 1 : 0, 6, dt);
     this.kick = Math.max(0, this.kick - dt * 11);
+    this.downedT = damp(this.downedT, this.downed ? 1 : 0, 7, dt);
 
     this.shoot(dt, w, dist, Math.abs(turn), t);
 
-    if (level.frag > 0 && this.fragT <= 0 && this.kind !== "rusher") {
+    if (level.frag > 0 && this.fragT <= 0 && this.kind !== "rusher" && !this.downed) {
       this.fragT = rand(6, 12);
       if (w.camped > 4 && dist > 8 && dist < 26 && Math.random() < level.frag) w.lob(this);
     }
@@ -179,6 +198,7 @@ export class Enemy {
     m.yaw = this.yaw;
     m.pitch = this.pitch;
     m.crouch = this.crouch;
+    m.downed = this.downedT;
     m.aim = this.aim;
     m.kick = this.kick;
     m.jolt.set(this.jx.step(dt), 0, this.jz.step(dt));
@@ -195,7 +215,9 @@ export class Enemy {
     if (w.last) this.quiet = Math.min(this.quiet, 0.6);
     // shield bearers walk the player down frontally, then plant behind the shield
     const advance = this.kind === "shield" && dist > 8.5 && this.sees;
-    if (rush || advance) {
+    if (this.downed) {
+      this.path = null; // legged: going nowhere, fighting from the ground
+    } else if (rush || advance) {
       if (this.repath <= 0 && (dist > 3 || !this.sees)) {
         this.repath = rand(0.35, 0.65);
         this.go(w, player.pos.x, player.pos.z);
@@ -233,7 +255,7 @@ export class Enemy {
       }
     }
     for (const o of w.enemies) {
-      if (o === this || !o.alive) continue;
+      if (o === this || !o.alive || this.downed) continue;
       const dx = this.pos.x - o.pos.x;
       const dz = this.pos.z - o.pos.z;
       const d = Math.hypot(dx, dz);
@@ -285,7 +307,7 @@ export class Enemy {
   }
 
   private shoot(dt: number, w: Squad, dist: number, off: number, t: Traits) {
-    const reach = this.kind === "rusher" ? 10.5 : 70;
+    const reach = this.downed ? 26 : this.kind === "rusher" ? 10.5 : 70;
     if (this.charge > 0) {
       // marksman: the laser settles, then the shot
       this.charge -= dt;
@@ -312,8 +334,15 @@ export class Enemy {
     }
     if (!this.sees || this.rest > 0 || this.seen < w.level.react || this.aim < 0.82 || off > 0.24 || dist > reach) return;
     if (!w.engaged || w.enemies.filter((e) => e.alive && e.firing).length >= w.level.shooters) return;
-    if (this.kind === "marksman") {
+    if (this.kind === "marksman" && !this.downed) {
       this.charge = lerp(1.35, 0.85, clamp((w.level.n - 4) / 8, 0, 1));
+      return;
+    }
+    if (this.downed) {
+      // last stand: short pistol bursts from the ground, no suppression games
+      this.suppress = false;
+      this.burst = Math.round(rand(2, 4));
+      this.shotT = 0;
       return;
     }
     // pinned target (only a head showing over cover, camping one spot, or
@@ -336,9 +365,10 @@ export class Enemy {
     if (this.headOnly) hit *= 0.6;
     hit *= clamp(this.seen / (w.level.react + 1.3), 0.25, 1);
     if (this.kind === "rusher") hit *= clamp(1.25 - dist / 11, 0.1, 1);
+    if (this.downed) hit *= 0.72; // seated and unsteady
     if (this.suppress) hit *= 0.22; // aimed at the cover, not the player — mostly near misses
     const landed = Math.random() < hit;
-    const dmg = w.level.damage * t.damage * (this.kind === "rusher" ? clamp(1.3 - dist / 10, 0.3, 1) : 1);
+    const dmg = w.level.damage * t.damage * (this.kind === "rusher" ? clamp(1.3 - dist / 10, 0.3, 1) : 1) * (this.downed ? 0.8 : 1);
     w.shot(this, landed, this.suppress ? dmg * 0.7 : dmg, this.suppress);
   }
 
@@ -485,7 +515,7 @@ export class Squad {
     const d = dir.length();
     dir.divideScalar(d);
     const muffled = e.sees ? 0 : 0.6;
-    this.audio.play(e.kind === "rusher" ? "enemyShotgun" : e.kind === "marksman" ? "enemyLong" : "enemy", { at: from, gain: e.kind === "marksman" ? 1.3 : 0.95, rate: rand(0.95, 1.05) * (e.kind === "heavy" ? 0.88 : 1), echo: 0.4, muffled });
+    this.audio.play(e.kind === "rusher" ? "enemyShotgun" : e.kind === "marksman" ? "enemyLong" : "enemy", { at: from, gain: e.kind === "marksman" ? 1.3 : 0.95, rate: rand(0.95, 1.05) * (e.kind === "heavy" ? 0.88 : 1) * (e.downed ? 1.18 : 1), echo: 0.4, muffled });
     this.fx.muzzle(from, b.aimDir, e.kind === "marksman" ? 1.4 : e.kind === "rusher" ? 1.25 : 1);
     if (landed) {
       const to = this.tmp.copy(this.eye).addScaledVector(dir, -0.4);
@@ -538,7 +568,7 @@ export class Squad {
       if (!e.alive) continue;
       const limit = best ? best.t : max;
       const h = e.body.hit(o, d, limit);
-      if (e.kind === "shield") {
+      if (e.kind === "shield" && !e.downed) {  // a legged bearer has dropped the plate
         const fx = -Math.sin(e.yaw);
         const fz = -Math.cos(e.yaw);
         // plate sits ahead of the bearer's chest and hands, nudged to his left
