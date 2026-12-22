@@ -155,9 +155,14 @@ export class Post {
         return clamp(mat3(1.60475, -.10208, -.00327, -.53108, 1.10813, -.07276, -.07367, -.00605, 1.07602) * (a / b), 0., 1.);
       }
       vec3 shot(vec2 uv) {
-        if (uShock < .01) return texture2D(tScene, uv).rgb;
-        vec2 o = (uv - .5) * uShock * .02;
-        return vec3(texture2D(tScene, uv + o).r, texture2D(tScene, uv).g, texture2D(tScene, uv - o).b);
+        // single-return style: early returns here made ANGLE's D3D translator
+        // warn X4000 "potentially uninitialized variable" on Windows
+        vec3 col = texture2D(tScene, uv).rgb;
+        if (uShock >= .01) {
+          vec2 o = (uv - .5) * uShock * .02;
+          col = vec3(texture2D(tScene, uv + o).r, col.g, texture2D(tScene, uv - o).b);
+        }
+        return col;
       }
       #ifdef DOF
       float near(vec2 uv) {
@@ -167,25 +172,28 @@ export class Post {
         return smoothstep(.34, .13, z) * uAds;
       }
       vec3 lens(vec2 uv) {
-        if (uAds < .03) return shot(uv);
-        float me = max(near(uv), smoothstep(.55, 1.15, length((uv - .5) * vec2(uRes.x / uRes.y, 1.) * 1.7)) * uAds * .3);
-        vec3 sum = shot(uv);
-        float w = 1.;
-        float rot = hash(gl_FragCoord.xy) * 6.283;
-        for (int i = 0; i < 18; i++) {
-          float r = sqrt((float(i) + .5) / 18.);
-          float a = float(i) * 2.399963 + rot;
-          vec2 o = vec2(cos(a), sin(a)) * r;
-          vec2 q = uv + o * uRes.y * .013 / uRes;
-          float reach = max(near(q), me);
-          float k = smoothstep(r - .1, r + .12, reach);
-          sum += min(texture2D(tScene, q).rgb, 12.) * k;
-          w += k;
+        vec3 col = shot(uv);
+        if (uAds >= .03) {
+          float me = max(near(uv), smoothstep(.55, 1.15, length((uv - .5) * vec2(uRes.x / uRes.y, 1.) * 1.7)) * uAds * .3);
+          vec3 sum = col;
+          float w = 1.;
+          float rot = hash(gl_FragCoord.xy) * 6.283;
+          for (int i = 0; i < 18; i++) {
+            float r = sqrt((float(i) + .5) / 18.);
+            float a = float(i) * 2.399963 + rot;
+            vec2 o = vec2(cos(a), sin(a)) * r;
+            vec2 q = uv + o * uRes.y * .013 / uRes;
+            float reach = max(near(q), me);
+            float k = smoothstep(r - .1, r + .12, reach);
+            sum += min(texture2D(tScene, q).rgb, 12.) * k;
+            w += k;
+          }
+          col = sum / w;
         }
-        return sum / w;
+        return col;
       }
       #else
-      vec3 lens(vec2 uv) { return shot(uv); }
+      vec3 lens(vec2 uv) { vec3 col = shot(uv); return col; }
       #endif
       void main() {
         vec2 uv = vUv;
