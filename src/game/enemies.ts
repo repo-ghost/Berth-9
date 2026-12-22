@@ -26,6 +26,8 @@ export const TRAITS: Record<EnemyKind, Traits> = {
   rusher: { health: 0.85, walk: 2.6, run: 5.3, range: [0, 5], burst: [1, 1], gap: 0.4, rest: [0.75, 1.05], aim: 1.7, damage: 3.6, points: 120 },
   marksman: { health: 0.8, walk: 1.7, run: 3.7, range: [22, 46], burst: [1, 1], gap: 0.3, rest: [2.4, 3.6], aim: 2.2, damage: 3.7, points: 150 },
   heavy: { health: 3.7, walk: 1.45, run: 2.1, range: [6, 16], burst: [12, 20], gap: 0.084, rest: [1.3, 2.3], aim: 0.72, damage: 0.95, points: 300 },
+  // walks the player down behind a riot shield; frontal rounds spark off it
+  shield: { health: 1.7, walk: 1.7, run: 2.7, range: [5, 12], burst: [3, 5], gap: 0.09, rest: [0.9, 1.6], aim: 0.85, damage: 1.1, points: 220 },
 };
 
 export class Enemy {
@@ -42,6 +44,10 @@ export class Enemy {
   sees = false;
   /** still carrying ammunition the player can take */
   loot = false;
+  /** preferred flank side relative to the player's facing (-1 left, 0 frontal, 1 right) */
+  flank = 1;
+  /** current burst is suppression: tight near-misses meant to pin the player down */
+  private suppress = false;
   private walked = 0;
   private headOnly = false;
   private seen = 0;
@@ -86,6 +92,8 @@ export class Enemy {
     this.seen = 0;
     this.unseen = 9;
     this.crouch = this.aim = this.kick = this.charge = this.burst = 0;
+    this.flank = kind === "shield" ? 0 : Math.random() < 0.5 ? -1 : 1;
+    this.suppress = false;
     this.path = null;
     this.hold = 0;
     this.rest = rand(0.2, 0.8);
@@ -105,11 +113,14 @@ export class Enemy {
     this.jz.kick(d.z * k);
     // being shot spoils the aim
     this.rest = Math.max(this.rest, 0.18);
-    if (this.kind !== "heavy") {
+    if (this.kind !== "heavy" && this.kind !== "shield") {
       this.burst = 0;
       this.charge *= 0.5;
     }
     if (Math.random() < 0.3) this.hold = Math.min(this.hold, 0.2);
+    // under fire: get low and find better cover soon rather than standing in the open
+    if (Math.random() < 0.5) this.low = true;
+    this.hold = Math.min(this.hold, rand(0.3, 1.1));
   }
 
   update(dt: number, w: Squad) {
@@ -153,7 +164,8 @@ export class Enemy {
     this.aim = damp(this.aim, ready ? 1 : 0, 8, dt);
     const ty = w.eye.y - 0.32 - (this.pos.y + lerp(1.45, 0.95, this.crouch));
     this.pitch = damp(this.pitch, alert ? Math.atan2(ty, Math.max(1, dist)) : 0, 9, dt);
-    this.crouch = damp(this.crouch, this.low && speed < 0.5 && !(alert && this.headOnly && this.kind !== "heavy") ? 1 : 0, 6, dt);
+    const wantCrouch = this.low || (this.kind === "shield" && this.burst > 0);
+    this.crouch = damp(this.crouch, wantCrouch && speed < 0.5 && !(alert && this.headOnly && this.kind !== "heavy") ? 1 : 0, 6, dt);
     this.kick = Math.max(0, this.kick - dt * 11);
 
     this.shoot(dt, w, dist, Math.abs(turn), t);
@@ -181,12 +193,16 @@ export class Enemy {
     const rush = this.kind === "rusher" || (w.last && (this.kind !== "marksman" || dist > 24));
     // the last ones standing are marked, so nobody has to search the yard for them
     if (w.last) this.quiet = Math.min(this.quiet, 0.6);
-    if (rush) {
+    // shield bearers walk the player down frontally, then plant behind the shield
+    const advance = this.kind === "shield" && dist > 8.5 && this.sees;
+    if (rush || advance) {
       if (this.repath <= 0 && (dist > 3 || !this.sees)) {
         this.repath = rand(0.35, 0.65);
         this.go(w, player.pos.x, player.pos.z);
       }
-      if (dist < 4.2 && this.sees) this.path = null;
+      if ((dist < 4.2 && this.sees) || (advance && dist < 9.5)) this.path = null;
+    } else if (this.kind === "shield" && dist < 9 && this.sees) {
+      this.path = null; // planted behind the shield at working range
     } else if (!this.path) {
       this.hold -= dt;
       // move on when idle, blind for a while, or crowded out of range
@@ -300,7 +316,13 @@ export class Enemy {
       this.charge = lerp(1.35, 0.85, clamp((w.level.n - 4) / 8, 0, 1));
       return;
     }
-    this.burst = Math.round(rand(t.burst[0], t.burst[1]));
+    // pinned target (only a head showing over cover, camping one spot, or
+    // static at range): part of the time, lay down suppressive fire instead —
+    // a longer burst spent cracking past the player's cover to force movement
+    const pinned = this.headOnly || w.camped > 3 || (dist > 24 && w.player.speed < 1);
+    this.suppress =
+      pinned && this.kind !== "rusher" && this.kind !== "heavy" && this.kind !== "shield" && Math.random() < 0.45;
+    this.burst = Math.round(rand(t.burst[0], t.burst[1])) + (this.suppress ? Math.round(rand(3, 6)) : 0);
     this.shotT = 0;
   }
 
@@ -314,9 +336,10 @@ export class Enemy {
     if (this.headOnly) hit *= 0.6;
     hit *= clamp(this.seen / (w.level.react + 1.3), 0.25, 1);
     if (this.kind === "rusher") hit *= clamp(1.25 - dist / 11, 0.1, 1);
+    if (this.suppress) hit *= 0.22; // aimed at the cover, not the player — mostly near misses
     const landed = Math.random() < hit;
     const dmg = w.level.damage * t.damage * (this.kind === "rusher" ? clamp(1.3 - dist / 10, 0.3, 1) : 1);
-    w.shot(this, landed, dmg);
+    w.shot(this, landed, this.suppress ? dmg * 0.7 : dmg, this.suppress);
   }
 
   /** Marksmen show a laser while they settle. */
@@ -393,7 +416,7 @@ export class Squad {
     }
     if (!e) {
       const s = new Soldier(this.wardrobe);
-      this.scene.add(s.body, s.gun);
+      this.scene.add(s.body, s.gun, s.shield);
       e = new Enemy(s);
       this.enemies.push(e);
     }
@@ -435,10 +458,17 @@ export class Squad {
       const d = Math.hypot(cx - P.x, cz - P.z);
       if (d < range[0] * 0.8) continue;
       const clear = phys.sees(cx, nav.y[k] + 1.5, cz, this.eye.x, this.eye.y, this.eye.z);
-      let q = Math.random() + (clear ? 3 : 0) + Math.min(nav.cover(k), 3) * 0.45 - Math.hypot(cx - e.pos.x, cz - e.pos.z) / 13;
+      let q = Math.random() + (clear ? 3 : 0) + Math.min(nav.cover(k), 3) * 0.8 - Math.hypot(cx - e.pos.x, cz - e.pos.z) / 13;
       // flanks are welcome, the player's back is not
       const ahead = (-(cx - P.x) * Math.sin(this.player.yaw) - (cz - P.z) * Math.cos(this.player.yaw)) / (d || 1);
       q += ahead < -0.4 ? -1.3 : ahead < 0.55 ? 0.5 : 0;
+      // each soldier works an assigned side, so pairs close into a pincer
+      if (e.flank !== 0 && d > 1) {
+        const ux = (cx - P.x) / d;
+        const uz = (cz - P.z) / d;
+        const sideDot = ux * Math.cos(this.player.yaw) - uz * Math.sin(this.player.yaw);
+        q += e.flank * sideDot * 1.15;
+      }
       for (const o of this.enemies) if (o !== e && o.alive && Math.hypot(o.target.x - cx, o.target.z - cz) < 3) q -= 2;
       if (q > top) {
         top = q;
@@ -448,7 +478,7 @@ export class Squad {
     return best;
   }
 
-  shot(e: Enemy, landed: boolean, damage: number) {
+  shot(e: Enemy, landed: boolean, damage: number, supp = false) {
     const b = e.body;
     const from = b.muzzle;
     const dir = this.dir.subVectors(this.eye, from);
@@ -464,15 +494,16 @@ export class Squad {
       this.hooks.hurt(damage, e.pos, e.kind);
       return;
     }
-    // pass close enough to be felt
-    const side = rand(0.32, 1.25) * (Math.random() < 0.5 ? -1 : 1);
+    // pass close enough to be felt; suppression spends its rounds right at the cover
+    const side = rand(supp ? 0.12 : 0.32, supp ? 0.5 : 1.25) * (Math.random() < 0.5 ? -1 : 1);
     const aim = this.tmp.copy(this.eye);
     aim.x += -dir.z * side;
     aim.z += dir.x * side;
-    aim.y += rand(-0.5, 0.45);
+    aim.y += rand(supp ? -0.28 : -0.5, supp ? 0.3 : 0.45);
     const near = aim.clone();
+    if (supp) this.fx.tracer(from, near, true);
     aim.sub(from).normalize();
-    this.audio.play("whizz", { at: near, gain: 0.55, rate: rand(0.85, 1.25) });
+    this.audio.play("whizz", { at: near, gain: supp ? 0.95 : 0.55, rate: rand(0.85, 1.25) });
     this.hooks.stray(from, aim);
     if (e.kind === "rusher") {
       for (let i = 0; i < 3; i++) this.hooks.stray(from, aim.clone().add(new THREE.Vector3(rand(-0.06, 0.06), rand(-0.05, 0.05), rand(-0.06, 0.06))).normalize());
@@ -500,12 +531,34 @@ export class Squad {
     this.camped = 0;
   }
 
-  /** Closest body along a ray. */
-  hit(o: THREE.Vector3, d: THREE.Vector3, max: number): { e: Enemy; t: number; zone: HitZone; joint: number } | null {
-    let best: { e: Enemy; t: number; zone: HitZone; joint: number } | null = null;
+  /** Closest body along a ray. Frontal hits on a shield bearer's plate spark off instead. */
+  hit(o: THREE.Vector3, d: THREE.Vector3, max: number): { e: Enemy; t: number; zone: HitZone; joint: number; blocked?: boolean } | null {
+    let best: { e: Enemy; t: number; zone: HitZone; joint: number; blocked?: boolean } | null = null;
     for (const e of this.enemies) {
       if (!e.alive) continue;
-      const h = e.body.hit(o, d, best ? best.t : max);
+      const limit = best ? best.t : max;
+      const h = e.body.hit(o, d, limit);
+      if (e.kind === "shield") {
+        const fx = -Math.sin(e.yaw);
+        const fz = -Math.cos(e.yaw);
+        // plate sits ahead of the bearer's chest and hands, nudged to his left
+        const cx = e.pos.x + fx * 0.55 + fz * 0.06;
+        const cz = e.pos.z + fz * 0.55 - fx * 0.06;
+        const denom = d.x * fx + d.z * fz;
+        if (Math.abs(denom) > 1e-4) {
+          const t = ((cx - o.x) * fx + (cz - o.z) * fz) / denom;
+          if (t > 0 && t < limit && (!h || t < h.t + 0.08)) {
+            const px = o.x + d.x * t - cx;
+            const pz = o.z + d.z * t - cz;
+            const lat = px * -fz + pz * fx;
+            const vert = o.y + d.y * t - (e.pos.y + 0.82);
+            if (Math.abs(lat) <= 0.32 && Math.abs(vert) <= 0.56) {
+              best = { e, t, zone: "body", joint: 1, blocked: true };
+              continue;
+            }
+          }
+        }
+      }
       if (h) best = { e, ...h };
     }
     return best;

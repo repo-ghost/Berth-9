@@ -66,6 +66,7 @@ const OUTFITS: Record<EnemyKind, Outfit> = {
   rusher: { top: "#6d5a48", legs: "#3e444c", gear: "#25272a", hat: "#33363a", camoTop: false, headgear: "hood", heavy: false },
   marksman: { top: "#77765c", legs: "#77765c", gear: "#4d4a39", hat: "#5f5c46", camoTop: true, headgear: "helmet", heavy: false },
   heavy: { top: "#33373a", legs: "#33373a", gear: "#4a4d49", hat: "#3a3d3b", camoTop: false, headgear: "visor", heavy: true },
+  shield: { top: "#3d4145", legs: "#2e3236", gear: "#22262a", hat: "#26292d", camoTop: false, headgear: "visor", heavy: true },
 };
 
 interface Part {
@@ -366,6 +367,9 @@ export interface Wardrobe {
   guns: Record<EnemyKind, THREE.BufferGeometry>;
   cloth: THREE.MeshStandardMaterial;
   metal: THREE.MeshStandardMaterial;
+  /** riot shield carried by shield bearers */
+  shield: THREE.BufferGeometry;
+  shieldMat: THREE.MeshStandardMaterial;
 }
 
 /** Sculpts every outfit up front. Takes a moment, so it reports back between them. */
@@ -387,9 +391,12 @@ export async function buildWardrobe(fine: boolean, tick: () => Promise<void>): P
       rusher: buildEnemyRifle("shotgun"),
       marksman: buildEnemyRifle("long"),
       heavy: buildEnemyRifle("lmg"),
+      shield: buildEnemyRifle("rifle"),
     },
     cloth: cloth({ roughness: 0.9, metalness: 0 }, { scale: 2.1, bump: 0.005, camo: ["#4c4a33", "#23271d"], rim: 0.55 }),
     metal: enemyGunMaterial(),
+    shield: new THREE.BoxGeometry(0.62, 1.1, 0.045),
+    shieldMat: new THREE.MeshStandardMaterial({ color: 0x17191c, roughness: 0.7, metalness: 0.15 }),
   };
 }
 
@@ -477,6 +484,8 @@ const RAG_R = [0.11, 0.11, 0.075, 0.075, 0.07, 0.07, 0.1, 0.1, 0.06, 0.06, 0.05,
 export class Soldier {
   readonly body: THREE.SkinnedMesh;
   readonly gun: THREE.Mesh;
+  /** riot shield mesh, visible only on shield bearers */
+  readonly shield: THREE.Mesh;
   readonly j = Array.from({ length: JOINTS }, v);
   readonly muzzle = v();
   readonly aimDir = v();
@@ -527,13 +536,17 @@ export class Soldier {
     this.gun = new THREE.Mesh(w.guns.rifle, w.metal);
     this.gun.castShadow = true;
     this.gun.matrixAutoUpdate = false;
+    this.shield = new THREE.Mesh(w.shield, w.shieldMat);
+    this.shield.castShadow = true;
+    this.shield.matrixAutoUpdate = false;
+    this.shield.visible = false;
   }
 
   outfit(kind: EnemyKind) {
     this.kind = kind;
     this.body.geometry = this.w.bodies[kind];
     this.gun.geometry = this.w.guns[kind];
-    this.size = kind === "heavy" ? 1.09 : kind === "rusher" ? 0.98 : 1;
+    this.size = kind === "heavy" ? 1.09 : kind === "rusher" ? 0.98 : kind === "shield" ? 1.03 : 1;
     this.limp = false;
     this.still = 0;
     this.show(true);
@@ -541,6 +554,7 @@ export class Soldier {
 
   show(on: boolean) {
     this.body.visible = this.gun.visible = on;
+    this.shield.visible = on && this.kind === "shield" && !this.limp;
   }
 
   /** Swaps to the lighter mesh when far from the eye. */
@@ -673,6 +687,14 @@ export class Soldier {
       const fu = v().copy(Y).multiplyScalar(Math.cos(a)).addScaledVector(hf, Math.sin(a));
       frameXY(b[FOOT[i]].matrixWorld, J[ANKLE[i]], hr, fu, s);
     }
+    // riot shield rides in front of the chest, top tilted back a touch
+    if (this.shield.visible) {
+      const c = v().copy(C).addScaledVector(hf, 0.5 * s).addScaledVector(hr, -0.06 * s);
+      c.y = m.pos.y + (0.82 - crouch * 0.12) * s;
+      const su = v().copy(up).addScaledVector(hf, -0.16).normalize();
+      frameXY(this.shield.matrix, c, hr, su, s);
+      this.shield.matrixWorldNeedsUpdate = true;
+    }
     this.finish(P);
   }
 
@@ -735,6 +757,7 @@ export class Soldier {
   /** Lets go of the pose. The body keeps its motion and takes a shove at one joint. */
   collapse(vel: THREE.Vector3, joint: number, push: THREE.Vector3, spread = 0) {
     this.limp = true;
+    this.shield.visible = false; // dropped with the body
     this.clock = 0;
     this.still = 0;
     const dt = 1 / 60;
