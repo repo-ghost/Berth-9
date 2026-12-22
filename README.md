@@ -31,6 +31,11 @@ Survive dawn and the overtime levels keep coming: same yard, more of them, quick
 
 <img src="shots/menus.jpg" width="100%" alt="Menu at four different levels: Floodlights, Blackout with night vision, Squall in the rain, and First Light in the fog" />
 
+<p align="center">
+  <img src="shots/menu1.png" width="560" alt="The level 1 menu at dusk, two riflemen waiting by the fuel tank" />
+  <img src="shots/crop1.png" width="340" alt="Two hostiles up close by the fuel tank" />
+</p>
+
 ## What's in the game
 
 - **Two guns** — the Kessary K4 carbine (auto) and the Kessary P2 pistol (semi-auto, infinite reserve, so you're never fully stuck). Plus frags, a melee, and an air strike you can call in once you've chained enough kills.
