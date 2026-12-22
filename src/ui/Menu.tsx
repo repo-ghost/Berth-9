@@ -43,7 +43,7 @@ export function Menu({ game, busy, onSheet }: { game: Game; busy: boolean; onShe
         <p className="over-scene h-7 text-right text-lg font-semibold tabular-nums">{best > 0 && `Best score ${number(best)}`}</p>
 
         <div className="over-scene flex min-h-0 flex-1 flex-col justify-center portrait:justify-end portrait:pb-10">
-          <h1 className="text-[min(15.5vw,25vh,9.5rem)] leading-[0.86] font-extrabold tracking-[-0.02em] font-stretch-expanded">Berth 9</h1>
+          <img src="logo.svg" alt="Berth 9" className="w-[min(560px,78vw)] max-w-full drop-shadow-[0_4px_18px_rgba(0,0,0,0.55)]" />
           <p className="mt-[min(20px,3vh)] max-w-md text-xl leading-snug font-medium text-balance [@media(max-height:480px)]:text-base">Hold the container terminal from dusk to dawn. Every hour, more of them come.</p>
           <div className="mt-[min(32px,5vh)] flex flex-wrap gap-1.5">
             <Button game={game} look="solid" className="min-h-14 px-8 text-2xl font-bold [text-shadow:none]" onClick={() => { void lockPhoneLandscape(true); game.begin(picked); }}>

@@ -13,7 +13,7 @@ type SheetName = "settings" | "controls" | null;
 function Loading({ progress, text }: { progress: number; text: string }) {
   return (
     <div className="absolute inset-0 flex flex-col justify-end bg-ink px-6 pb-[max(40px,env(safe-area-inset-bottom))] sm:px-10 lg:px-16" role="status">
-      <h1 className="text-[min(15.5vw,25vh,9.5rem)] leading-[0.86] font-extrabold tracking-[-0.02em] font-stretch-expanded">Berth 9</h1>
+      <img src="logo.svg" alt="Berth 9" className="w-[min(560px,82vw)] max-w-full drop-shadow-[0_4px_18px_rgba(0,0,0,0.55)]" />
       <div className="mt-8 h-0.5 bg-bone/20">
         <div className="h-full origin-left bg-paint transition-transform duration-300" style={{ transform: `scaleX(${progress})` }} />
       </div>
