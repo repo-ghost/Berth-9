@@ -15,7 +15,7 @@ Berth 9 is a first-person shooter that runs entirely in the browser. You're one 
 
 It works with mouse and keyboard, and on phones too (touch controls, landscape recommended). Any current Chrome, Edge, Firefox, or Safari with WebGL 2 turned on will run it.
 
-<img src="shots/gameplay.jpg" width="100%" alt="Gameplay at dusk, carbine raised, hostiles ahead between the containers" />
+<img src="screenshot/screenshot_1.png" width="100%" alt="Dusk over the container yard, carbine raised, cranes against the sunset" />
 
 ## The night shift
 
@@ -29,12 +29,11 @@ Five levels, one timeline. Pick a level in the menu and the whole port relights 
 
 Survive dawn and the overtime levels keep coming: same yard, more of them, quicker and better armoured.
 
-<img src="shots/menus.jpg" width="100%" alt="Menu at four different levels: Floodlights, Blackout with night vision, Squall in the rain, and First Light in the fog" />
-
-<p align="center">
-  <img src="shots/menu1.png" width="560" alt="The level 1 menu at dusk, two riflemen waiting by the fuel tank" />
-  <img src="shots/crop1.png" width="340" alt="Two hostiles up close by the fuel tank" />
-</p>
+| ![A rifleman crossing the lane between the container stacks](screenshot/screenshot_2.png) | ![Night, floodlit yard with a trailer and a rusher crossing](screenshot/screenshot_3.png) |
+| --- | --- |
+| A rifleman crossing the lane. | Floodlights level: full dark, mast lights on. |
+| ![A marksman's laser cutting across the yard at night](screenshot/screenshot_4.png) | ![Fog rolling through the yard at dawn, blood spattered at the screen edges](screenshot/screenshot_5.png) |
+| That laser is a marksman lining you up. | First Light: fog off the water, and you've been hit. |
 
 ## What's in the game
 
