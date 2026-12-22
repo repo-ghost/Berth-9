@@ -133,7 +133,7 @@ const SPECS: Spec[] = [
   { name: "Kessary P2", auto: false, size: 15, reserve: Infinity, cap: Infinity, rate: 0.13, damage: 31, hip: 1.9, aimed: 0.2, raise: 0.15, fov: 52, kick: [0.95, 0.24], clips: ["pistol", "pistolEmpty"], sound: "pistol" },
 ];
 
-const NAMES: Record<EnemyKind, string> = { rifle: "Rifleman down", rusher: "Rusher down", marksman: "Marksman down", heavy: "Heavy down" };
+const NAMES: Record<EnemyKind, string> = { rifle: "Rifleman down", rusher: "Rusher down", marksman: "Marksman down", heavy: "Heavy down", shield: "Shield down" };
 const MEDALS: Record<number, [string, number]> = { 2: ["Double kill", 50], 3: ["Triple kill", 100], 4: ["Four in a row", 150] };
 
 type How = "shot" | "frag" | "barrel" | "strike" | "melee";
@@ -1391,7 +1391,13 @@ export class Game {
     const max = wall ? wall.t : 140;
     const hit = squad.hit(o, d, max);
     const end = new THREE.Vector3();
-    if (hit) {
+    if (hit?.blocked) {
+      // round sparks off the shield plate: no damage, bearer barely flinches
+      end.copy(o).addScaledVector(d, hit.t);
+      fx.spark(end, d);
+      audio.play("hitMetal", { at: end, gain: 0.85, rate: rand(1.5, 1.9) });
+      hit.e.jolt(d, 0.45);
+    } else if (hit) {
       end.copy(o).addScaledVector(d, hit.t);
       const far = hit.t > 45 ? 0.8 : 1;
       this.landed++;

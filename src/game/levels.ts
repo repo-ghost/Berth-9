@@ -90,7 +90,7 @@ export function mixEnv(a: Env, b: Env, t: number): Env {
   return out as Env;
 }
 
-export type EnemyKind = "rifle" | "rusher" | "marksman" | "heavy";
+export type EnemyKind = "rifle" | "rusher" | "marksman" | "heavy" | "shield";
 
 export interface Level {
   /** 1-based number shown to the player */
@@ -179,7 +179,7 @@ const NIGHT: Level[] = [
     name: "Floodlights",
     clock: "21:15",
     hour: 3.25,
-    brief: "Full dark, mast lights on. Rushers close in fast with shotguns.",
+    brief: "Full dark, mast lights on. Rushers close in fast — and shield bearers walk point. Flank them.",
     total: 15,
     crowd: 4,
     shooters: 2,
@@ -235,7 +235,7 @@ const NIGHT: Level[] = [
     total: 19,
     crowd: 4,
     shooters: 2,
-    mix: { rifle: 0.66, rusher: 0.34 },
+    mix: { rifle: 0.58, rusher: 0.3, shield: 0.12 },
     aim: 0.132,
     react: 0.92,
     damage: 6.5,
@@ -287,7 +287,7 @@ const NIGHT: Level[] = [
     total: 22,
     crowd: 4,
     shooters: 3,
-    mix: { rifle: 0.5, rusher: 0.28, marksman: 0.22 },
+    mix: { rifle: 0.44, rusher: 0.24, marksman: 0.2, shield: 0.12 },
     aim: 0.136,
     react: 0.86,
     damage: 6.7,
@@ -339,7 +339,7 @@ const NIGHT: Level[] = [
     total: 26,
     crowd: 5,
     shooters: 3,
-    mix: { rifle: 0.46, rusher: 0.26, marksman: 0.14, heavy: 0.14 },
+    mix: { rifle: 0.4, rusher: 0.22, marksman: 0.12, heavy: 0.13, shield: 0.13 },
     aim: 0.14,
     react: 0.8,
     damage: 6.9,
@@ -400,7 +400,7 @@ export function levelAt(n: number): Level {
     total: 26 + k * 3,
     crowd: Math.min(10, 5 + Math.floor((k + 1) / 2)),
     shooters: Math.min(6, 3 + Math.floor((k + 1) / 3)),
-    mix: { rifle: 0.4, rusher: 0.27, marksman: 0.15, heavy: 0.18 },
+    mix: { rifle: 0.34, rusher: 0.23, marksman: 0.13, heavy: 0.16, shield: 0.14 },
     aim: Math.min(0.3, 0.142 + k * 0.009),
     react: Math.max(0.35, 0.8 - k * 0.03),
     damage: Math.min(14, 6.9 + k * 0.4),
