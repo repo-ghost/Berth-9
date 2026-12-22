@@ -55,6 +55,11 @@ export function SettingsSheet({ settings, onChange, onClose, inRun }: { settings
           Invert vertical look
           <input type="checkbox" className="size-6 accent-paint" checked={settings.invert} onChange={(e) => put({ invert: e.target.checked })} />
         </label>
+        <label className="flex min-h-11 items-center justify-between text-lg font-semibold">
+          Toggle aim
+          <input type="checkbox" className="size-6 accent-paint" checked={settings.adsToggle} onChange={(e) => put({ adsToggle: e.target.checked })} />
+        </label>
+        <p className="-mt-2 text-ash">Click right mouse to aim in and out, instead of holding it. Off is the classic hold.</p>
         <fieldset disabled={inRun}>
           <legend className="text-lg font-semibold">Graphics</legend>
           <div className="mt-2 grid grid-cols-4 gap-1">
