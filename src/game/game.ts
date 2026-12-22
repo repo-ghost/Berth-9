@@ -296,6 +296,7 @@ export class Game {
   private held = false;
   /** seconds of aim still owed after the raw aim signal drops (flicker debounce) */
   private aimGrace = 0;
+  private sprintHeld = false;
   private sinceShot = 9;
   private climb = 0;
   private climbTo = 0;
@@ -654,15 +655,17 @@ export class Game {
     l.saturation = e.saturation;
     l.contrast = e.contrast;
     l.hurt = this.hurtK;
-    // the green grade lands late in the flip, as the tubes come down over the eyes
-    l.nvg = this.nvgAnim <= 0.45 ? 0 : this.nvgAnim >= 0.78 ? 1 : (this.nvgAnim - 0.45) / 0.33;
+    // the green grade lands with the tubes: nothing until the hand has gripped
+    // and swung them most of the way down, full as they settle over the eyes
+    l.nvg = smooth(0.6, 0.95, this.nvgAnim);
     l.colorblind = this.dalton;
     l.ads = this.shown.phase === "menu" ? 0 : (this.player?.ads ?? 0);
     l.flash = this.flash;
     l.shock = this.shock;
-    // goggles swing down/up MW-style: screen dips dark mid-flip, green tubes land after
+    // goggles swing down/up MW-style: only a slight dip mid-flip (the housings
+    // themselves do the covering); the old 88% blackout hid the hand's grip beat
     const swing = this.nvgAnim > 0.001 && this.nvgAnim < 0.999 ? Math.sin(Math.PI * this.nvgAnim) : 0;
-    l.fade = clamp(this.fade + swing * 0.88, 0, 1);
+    l.fade = clamp(this.fade + swing * 0.18, 0, 1);
     // Open the shadow gate only when a light was actually flagged (apply /
     // refreshShadows / live movement in World.update). Otherwise Three.js
     // reuses the cached shadow maps — identical pixels, no re-render cost.
@@ -1024,11 +1027,17 @@ export class Game {
 
     const s = this.spec();
     const reloading = vm.clipName === s.clips[0] || vm.clipName === s.clips[1];
-    const wantAimRaw = live && input.aim && (!vm.busy || vm.clipName === "inspect") && !(input.sprint && p.sprinting && !input.touch);
-    if (input.sprint && p.sprinting) input.dropAim();
-    // Hold aim through sub-100ms flicker (button chatter, event quirks, busy blips):
-    // a 1-frame drop sawtooths the zoom and gun up/down; a 90ms tail hides inside the ramp-down.
-    this.aimGrace = wantAimRaw ? 0.09 : Math.max(0, this.aimGrace - real);
+    // Sprinting cancels *toggled* aim the moment sprint starts (COD-style), but a
+    // physically held RMB breaks the sprint instead — the old "no ADS while the
+    // sprint flag is up" rule meant ADS pressed mid-sprint only engaged in the
+    // frames where sprinting flickered off (grounded/busy edges), i.e. jumping.
+    const sprintEdge = input.sprint && !this.sprintHeld;
+    this.sprintHeld = input.sprint;
+    if (sprintEdge && p.ads > 0.35 && !input.rmbHeld) input.dropAim();
+    const wantAimRaw = live && input.aim && (!vm.busy || vm.clipName === "inspect");
+    // Hold aim through brief signal drops (button chatter, event quirks, busy blips):
+    // a 1-frame drop sawtooths the zoom and gun up/down; a 120ms tail hides inside the ramp-down.
+    this.aimGrace = wantAimRaw ? 0.12 : Math.max(0, this.aimGrace - real);
     const wantAim = wantAimRaw || this.aimGrace > 0;
     p.update(dt, input, world.phys, { wantAim, busy: input.fire || vm.clipName === "melee" || vm.clipName === "nvgOn" || vm.clipName === "nvgOff", ready: s.raise });
     this.camera(dt, s);
@@ -1205,7 +1214,7 @@ export class Game {
     this.trauma = Math.max(0, this.trauma - dt * 1.5);
     const k = this.trauma * this.trauma * (this.calm ? 0.3 : 1);
     const t = U.uTime.value;
-    const bob = this.calm ? 0 : clamp(p.speed / 4.4, 0, 1.5) * (p.grounded && p.slide <= 0 ? 1 : 0) * (1 - p.ads * 0.8);
+    const bob = this.calm ? 0 : clamp(p.speed / 4.4, 0, 1.5) * (p.grounded && p.slide <= 0 ? 1 : 0) * (1 - p.ads * 0.92);
     const ph = p.stride * TAU;
 
     p.eye(this.eye);
@@ -1217,12 +1226,16 @@ export class Game {
     this.eye.y += -Math.abs(Math.cos(ph)) * 0.02 * bob;
     cam.position.copy(this.eye);
     this.roll = damp(this.roll, -this.input.moveX * 0.008 * (1 - p.ads) + (p.slide > 0 ? 0.05 : 0), 9, dt);
-    // the goggle swing nudges the view a touch, like the real mount moving
-    const nvgDip = this.nvgAnim > 0.001 && this.nvgAnim < 0.999 ? -0.03 * Math.sin(Math.PI * this.nvgAnim) : 0;
+    // the head reacts to the flip: glance down toward the mount and roll a touch
+    // into the supporting hand, peaking mid-swing and settling as the tubes land
+    const nvgSwing = this.nvgAnim > 0.001 && this.nvgAnim < 0.999 ? Math.sin(Math.PI * this.nvgAnim) : 0;
+    const nvgPitch = -0.05 * nvgSwing;
+    const nvgYaw = (this.nvg ? 0.014 : -0.01) * nvgSwing;
+    const nvgRoll = (this.nvg ? -0.016 : 0.012) * nvgSwing;
     cam.rotation.set(
-      p.pitch + this.climb + nvgDip + k * 0.07 * Math.sin(t * 47) + Math.cos(ph * 2) * 0.0016 * bob,
-      p.yaw + this.drift + k * 0.06 * Math.sin(t * 39 + 2),
-      this.roll + k * 0.05 * Math.sin(t * 43 + 4) + Math.sin(ph) * 0.0022 * bob + this.fall * this.fall * 1.05,
+      p.pitch + this.climb + nvgPitch + k * 0.07 * Math.sin(t * 47) + Math.cos(ph * 2) * 0.0016 * bob,
+      p.yaw + this.drift + nvgYaw + k * 0.06 * Math.sin(t * 39 + 2),
+      this.roll + nvgRoll + k * 0.05 * Math.sin(t * 43 + 4) + Math.sin(ph) * 0.0022 * bob + this.fall * this.fall * 1.05,
       "YXZ",
     );
     const wide = clamp(1.2 / cam.aspect, 1, 1.55);
