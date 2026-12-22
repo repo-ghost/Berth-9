@@ -379,6 +379,7 @@ export class Game {
     this.input = new Input(host);
     this.input.touch = this.shown.touch;
     this.input.onPause = () => this.pause();
+    this.input.onShot = () => this.takeShot();
     this.tune(settings);
     this.cam.layers.enable(1);
     this.scene.add(this.cam);
@@ -657,6 +658,62 @@ export class Game {
     // reflection texture stays valid). The governor's own ease() flag is
     // still honoured inside Post.
     this.post.render(this.scene, this.cam, l, e.mirror > 0.001 && !this.shown.paused);
+  }
+
+  /**
+   * TEMPORARY screenshot taker (F9, or the pause-screen button): renders one
+   * frame at up to 2x (2560 wide max), copies the pixels out of the drawing
+   * buffer in the same task, and downloads a clean PNG of the 3D view —
+   * gun included, HUD not (the HUD is page furniture, not in the canvas).
+   * Remove once the README shots are taken.
+   */
+  takeShot() {
+    if (!this.post || this.gone) return;
+    const cw = this.canvas.width;
+    const ch = this.canvas.height;
+    if (!cw || !ch) return;
+    // phones cap lower: a 2560-wide frame plus bloom buffers is a lot of memory there
+    const cap = window.matchMedia("(pointer: coarse)").matches ? 1600 : 2560;
+    const tw = Math.round(Math.min(cap, Math.max(cw, cw * 2)));
+    const th = Math.max(2, Math.round((ch * tw) / cw));
+    const copy = document.createElement("canvas");
+    copy.width = tw;
+    copy.height = th;
+    const wasPaused = this.shown.paused;
+    let ok = false;
+    try {
+      // one honest frame, reflections included even from the pause screen
+      this.shown.paused = false;
+      if (tw !== cw) {
+        this.r.setSize(tw, th, false);
+        this.post.setSize(tw, th);
+      }
+      this.draw();
+      // still inside this task, so the drawing buffer has not been cleared
+      // by compositing yet: copy the pixels out before returning
+      copy.getContext("2d")?.drawImage(this.canvas, 0, 0, tw, th);
+      ok = copy.width > 0 && copy.height > 0;
+    } catch (err) {
+      console.error(err);
+    }
+    this.shown.paused = wasPaused;
+    if (tw !== cw) {
+      this.r.setSize(cw, ch, false);
+      this.post.setSize(cw, ch);
+    }
+    if (!ok) return;
+    const stamp = new Date().toISOString().replace(/[:.]/g, "-").replace("T", "_").slice(0, 19);
+    const name = `berth9-L${this.level.n}-${this.level.name.toLowerCase().replace(/\s+/g, "-")}-${stamp}.png`;
+    copy.toBlob((blob) => {
+      if (!blob) return;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = name;
+      a.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+      this.emit({ type: "toast", text: "Screenshot saved", tone: "good" });
+    }, "image/png");
   }
 
   /* -------------------------------------------------------------- menu */

@@ -82,6 +82,8 @@ export class Input {
   sensitivity = 1;
   invert = false;
   onPause: (() => void) | null = null;
+  /** TEMPORARY screenshot taker (F9) — remove with Game.takeShot once README shots are done. */
+  onShot: (() => void) | null = null;
   private off: (() => void)[] = [];
 
   constructor(private el: HTMLElement) {
@@ -90,6 +92,12 @@ export class Input {
       this.off.push(() => t.removeEventListener(k as string, f as EventListener, o));
     };
     on(window, "keydown", (e: KeyboardEvent) => {
+      // temporary README screenshot taker: works in the menu and mid-fight alike
+      if (e.code === "F9") {
+        e.preventDefault();
+        if (!e.repeat) this.onShot?.();
+        return;
+      }
       if (!this.active || e.metaKey || e.ctrlKey || e.altKey) return;
       const a = KEYS[e.code];
       if (a || HELD.has(e.code) || e.code === "Tab") e.preventDefault();

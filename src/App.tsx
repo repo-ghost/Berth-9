@@ -96,6 +96,14 @@ export default function App() {
     game?.tune(s);
   };
 
+  // Right mouse is aim, so the browser menu never belongs here — block it
+  // on the whole site (menus and sheets included), not just the canvas.
+  useEffect(() => {
+    const block = (e: Event) => e.preventDefault();
+    document.addEventListener("contextmenu", block);
+    return () => document.removeEventListener("contextmenu", block);
+  }, []);
+
   // Phones: the first tap anywhere is our one browser-allowed moment to go
   // fullscreen + landscape (the Play button re-arms it). No-op on desktop.
   useEffect(() => {

@@ -98,6 +98,8 @@ const MOUSE: [string, string[]][] = [
   ["Air strike, when ready", ["X"]],
   ["Night vision", ["N"]],
   ["Pause", ["Esc", "P"]],
+  // TEMPORARY screenshot taker — remove this row with Game.takeShot()
+  ["Screenshot", ["F9"]],
 ];
 const BARE: [string, string[]][] = [
   ["Look", ["←", "↑", "→", "↓"]],
@@ -172,6 +174,10 @@ export function Pause({ game, onSheet }: { game: Game; onSheet: (s: "settings" |
         </Button>
         <Button game={game} onClick={() => onSheet("controls")}>
           Controls
+        </Button>
+        {/* TEMPORARY screenshot taker (F9 key) — remove once README shots are taken */}
+        <Button game={game} onClick={() => game.takeShot()}>
+          Take screenshot
         </Button>
         <Button game={game} onClick={() => game.toMenu()}>
           Main menu
