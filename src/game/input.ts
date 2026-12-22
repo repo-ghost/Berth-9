@@ -71,6 +71,7 @@ export class Input {
   private edge = { x: 0, y: 0 };
   private ramp = 0;
   private promised = false;
+  private lockRetry = 0;
   /** true while gameplay should receive input */
   active = false;
   locked = false;
@@ -81,6 +82,8 @@ export class Input {
   keyLook = false;
   sensitivity = 1;
   invert = false;
+  /** right mouse toggles aim instead of holding it (settings, off = hold) */
+  adsToggle = false;
   onPause: (() => void) | null = null;
   /** TEMPORARY screenshot taker (F9) — remove with Game.takeShot once README shots are done. */
   onShot: (() => void) | null = null;
@@ -111,6 +114,11 @@ export class Input {
     on(window, "keyup", (e: KeyboardEvent) => this.down.delete(e.code));
     on(window, "blur", () => this.release());
     on(document, "mousemove", (e: MouseEvent) => {
+      // self-heal a missed mouseup (release outside the window, focus quirks):
+      // the buttons bitmask always reflects what is actually held, so a stuck
+      // fire/aim flag clears itself within a frame or two of moving the mouse
+      if ((e.buttons & 1) === 0) this.mouseFire = false;
+      if ((e.buttons & 2) === 0) this.mouseAim = false;
       if (!this.active || (!this.locked && !this.free)) return;
       // some browsers report one wild jump when capture begins
       if (Math.abs(e.movementX) > 400 || Math.abs(e.movementY) > 400) return;
@@ -127,16 +135,19 @@ export class Input {
       if (!this.active) return;
       e.preventDefault();
       this.touch = false;
-      if (!this.locked && !this.free) {
-        this.capture();
-        return;
-      }
+      if (!this.locked && !this.free) this.capture();
       if (e.button === 0) this.mouseFire = true;
-      if (e.button === 2) this.mouseAim = true;
+      if (e.button === 2) {
+        if (this.adsToggle) this.aimToggle = !this.aimToggle;
+        else this.mouseAim = true;
+      }
     });
     on(window, "mouseup", (e: MouseEvent) => {
       if (e.button === 0) this.mouseFire = false;
-      if (e.button === 2) this.mouseAim = false;
+      if (e.button === 2 && !this.adsToggle) this.mouseAim = false;
+    });
+    on(window, "pointercancel", () => {
+      this.mouseFire = this.mouseAim = false;
     });
     on(this.el, "contextmenu", (e: Event) => e.preventDefault());
     on(
@@ -152,6 +163,7 @@ export class Input {
     on(document, "pointerlockchange", () => {
       const was = this.locked;
       this.locked = document.pointerLockElement === this.el;
+      if (this.locked) window.clearTimeout(this.lockRetry);
       if (was && !this.locked) {
         this.release();
         if (this.active) this.onPause?.();
@@ -175,7 +187,15 @@ export class Input {
       this.promised = !!p;
       p?.catch?.((e: DOMException) => {
         // too soon after leaving is temporary; a refusal is not
-        if (!/exited the lock|too soon|pending/i.test(e?.message ?? "") && e?.name !== "InvalidStateError") this.free = true;
+        const soon = /exited the lock|too soon|pending/i.test(e?.message ?? "") || e?.name === "InvalidStateError";
+        if (!soon) this.free = true;
+        else if (this.active && !this.locked && !this.free && !this.touch) {
+          // browsers refuse a relock for ~1.25s after leaving; retry once acceptable
+          window.clearTimeout(this.lockRetry);
+          this.lockRetry = window.setTimeout(() => {
+            if (this.active && !this.locked && !this.free) this.capture();
+          }, 1350);
+        }
       });
     } catch {
       this.free = true;
@@ -256,6 +276,7 @@ export class Input {
   }
 
   dispose() {
+    window.clearTimeout(this.lockRetry);
     this.uncapture();
     this.off.forEach((f) => f());
   }
