@@ -17,15 +17,6 @@ It works with mouse and keyboard, and on phones too (touch controls, landscape r
 
 <img src="screenshot/screenshot_1.png" width="100%" alt="Dusk over the container yard, carbine raised, cranes against the sunset" />
 
-## The night shift
-
-Five levels, one timeline. Pick a level in the menu and the whole port relights behind it.
-
-- **18:40 — Last Light.** Dusk over the terminal. A few riflemen, spread thin.
-- **21:15 — Floodlights.** Full dark, mast lights on. Rushers close in fast with shotguns.
-- **00:30 — Blackout.** They cut the power. Night vision on, watch for lasers.
-- **03:10 — Squall.** The storm lands. Marksmen take the long lanes — look for the glint.
-- **05:50 — First Light.** Fog off the water. Everyone left is coming, and some wear plate.
 
 Survive dawn and the overtime levels keep coming: same yard, more of them, quicker and better armoured.
 
@@ -76,14 +67,6 @@ npm run dev
 `npm run build` produces the `dist/` folder. It's a single HTML file (plus the favicon, logo, and touch icon), which is exactly what's deployed — this repo's GitHub Pages site is built by the workflow in `.github/workflows/pages.yml` on every push to `main`.
 
 One thing to know: changing graphics quality in Settings rebuilds the game world, so expect a short reload. That's how the textures are made.
-
-## How it's built
-
-React for the menus and HUD, Three.js (WebGL 2) for everything in the yard, Tailwind for styling. The game itself is custom code in `src/game/` — physics, navigation, soldier animation, and procedural audio all written for this project.
-
-Almost nothing is a downloaded asset. The soldiers, containers, cranes, textures, and every sound — gunshots, footsteps on metal, thunder, the jet — are generated in code at load time. That's why the whole game fits in one ~1.2 MB file (about 420 KB gzipped) despite having rain, shadows, puddle reflections, and bloom.
-
-WebGL 2 is required. On weaker devices the auto quality setting steps things down (resolution first, then reflections and anti-aliasing) to keep the frame rate steady.
 
 ## License
 
