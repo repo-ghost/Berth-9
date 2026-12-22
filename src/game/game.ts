@@ -1078,9 +1078,16 @@ export class Game {
     fx.update(dt);
     world.update(dt, this.eye, true);
 
-    // health comes back after a few quiet seconds
+    // Health trickles back only after 5 quiet seconds (any hit restarts the
+    // clock via hurt()): a slow ease-in while the wound settles, steadier in
+    // the middle, tapering near full — recovery you can feel, not a snap to 100.
     p.sinceHurt += dt;
-    if (live && p.sinceHurt > 3.3 && p.hp < this.maxHp) p.hp = Math.min(this.maxHp, p.hp + 42 * dt);
+    if (live && p.sinceHurt > 5 && p.hp < this.maxHp) {
+      const missing = 1 - p.hp / this.maxHp;
+      const ramp = clamp((p.sinceHurt - 5) / 1.5, 0, 1);
+      const rate = (6 + 15 * missing) * (0.3 + 0.7 * ramp);
+      p.hp = Math.min(this.maxHp, p.hp + rate * dt);
+    }
     const frail = clamp(1 - p.hp / (this.maxHp * 0.5), 0, 1);
     this.look.low = damp(this.look.low, live ? frail : 1, 5, dt);
     this.hurtK = damp(this.hurtK, frail * 0.75, 2.6, dt);
