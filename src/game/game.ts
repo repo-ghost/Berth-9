@@ -652,7 +652,8 @@ export class Game {
     l.saturation = e.saturation;
     l.contrast = e.contrast;
     l.hurt = this.hurtK;
-    l.nvg = this.nvgAnim;
+    // the green grade lands late in the flip, as the tubes come down over the eyes
+    l.nvg = this.nvgAnim <= 0.45 ? 0 : this.nvgAnim >= 0.78 ? 1 : (this.nvgAnim - 0.45) / 0.33;
     l.colorblind = this.dalton;
     l.ads = this.shown.phase === "menu" ? 0 : (this.player?.ads ?? 0);
     l.flash = this.flash;
@@ -1023,7 +1024,7 @@ export class Game {
     const reloading = vm.clipName === s.clips[0] || vm.clipName === s.clips[1];
     const wantAim = live && input.aim && (!vm.busy || vm.clipName === "inspect") && !(input.sprint && p.sprinting && !input.touch);
     if (input.sprint && p.sprinting) input.dropAim();
-    p.update(dt, input, world.phys, { wantAim, busy: input.fire || vm.clipName === "melee", ready: s.raise });
+    p.update(dt, input, world.phys, { wantAim, busy: input.fire || vm.clipName === "melee" || vm.clipName === "nvgOn" || vm.clipName === "nvgOff", ready: s.raise });
     this.camera(dt, s);
     if (live) this.handle(dt, s, reloading);
 
@@ -1047,6 +1048,7 @@ export class Game {
       stride: p.stride,
       sprint: p.sprinting,
       ads: p.ads,
+      nvg: this.nvgAnim,
       grounded: p.grounded,
       slide: p.slide > 0,
       crouched: p.crouched,
@@ -1071,8 +1073,9 @@ export class Game {
     this.flash = damp(this.flash, 0, 9, dt);
     this.fade = damp(this.fade, 0, 2.6, real);
     this.nvgT += dt;
-    // goggle flip: ~0.55s down, ~0.4s up
-    this.nvgAnim = clamp(this.nvgAnim + (this.nvg ? dt / 0.55 : -dt / 0.4), 0, 1);
+    // goggle flip: ~1s down, ~0.95s up, synced to the hand clips in the viewmodel
+    this.nvgAnim = clamp(this.nvgAnim + (this.nvg ? dt / 1.0 : -dt / 0.95), 0, 1);
+    U.uNvg.value = this.nvgAnim;
     this.chainT -= dt;
     if (live && frail > 0.25) {
       this.beatT -= dt;
@@ -1240,7 +1243,7 @@ export class Game {
     if (input.took("nvg")) this.goggles();
     if (input.took("strike")) this.call();
     const pick = input.took("swap") ? 1 - this.slot : input.took("primary") ? 0 : input.took("sidearm") ? 1 : -1;
-    if (pick >= 0 && pick !== this.slot && vm.clipName !== "frag" && vm.swap(pick)) {
+    if (pick >= 0 && pick !== this.slot && vm.clipName !== "frag" && vm.clipName !== "nvgOn" && vm.clipName !== "nvgOff" && vm.swap(pick)) {
       this.slot = pick;
       this.cool = 0.34;
       this.bloom = 0;
@@ -1416,9 +1419,11 @@ export class Game {
   }
 
   private goggles() {
+    // MW-style wear/take-off: gun dips, left hand flips the goggles (~1s, no firing meanwhile)
+    if (this.vm.busy) return;
     this.nvg = !this.nvg;
     this.nvgT = 0;
-    U.uNvg.value = this.nvg ? 1 : 0;
+    this.vm.play(this.nvg ? "nvgOn" : "nvgOff");
     this.audio.play(this.nvg ? "nvgOn" : "nvgOff");
   }
 

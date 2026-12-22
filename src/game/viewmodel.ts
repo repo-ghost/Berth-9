@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { buildArms, gripFrame, type Arms } from "./arms";
 import { buildCarbine, buildFrag, buildPistol, enemyGunMaterial, type Weapon } from "./gun";
 import { clamp, damp, lerp, smooth, Spring, TAU } from "./math";
+import { plain } from "./materials";
 import { GUN_DEPTH } from "./post";
 
 type Pose = [number, number, number, number, number, number];
@@ -102,6 +103,19 @@ const CLIPS = {
     gun: [rest(0), [0.55, -0.1, 0.045, -0.06, 0.1, 0.95, -0.16], [1.35, -0.1, 0.05, -0.07, 0.13, 1.1, -0.1], [1.95, 0, 0.07, -0.08, 0.3, -0.75, 0.5], [2.65, 0, 0.07, -0.08, 0.32, -0.9, 0.55], rest(3.3)],
     cues: [[0.05, "cloth"], [1.5, "cloth"], [2.8, "cloth"]],
   } as Clip,
+  // MW-style: gun dips, left hand rises to the helmet and flips the goggles down (~1s)
+  nvgOn: {
+    length: 1.0,
+    gun: [rest(0), [0.25, 0, -0.02, 0.015, -0.1, 0.02, 0.03], [0.55, -0.005, -0.035, 0.02, -0.2, 0.02, 0.04], [0.72, -0.005, -0.035, 0.02, -0.2, 0.02, 0.04], [0.9, 0, -0.01, 0.008, -0.06, 0.01, 0.01], rest(1.0)],
+    left: [rest(0), [0.22, -0.03, 0.1, 0.06, 0.35, 0.05, 0.15], [0.45, -0.07, 0.27, 0.14, 0.85, 0.12, 0.3], [0.68, -0.08, 0.3, 0.16, 1.0, 0.15, 0.35], [0.82, -0.05, 0.16, 0.1, 0.55, 0.08, 0.2], rest(1.0)],
+    cues: [[0.62, "cloth"]],
+  } as Clip,
+  nvgOff: {
+    length: 0.95,
+    gun: [rest(0), [0.2, 0, -0.018, 0.012, -0.09, 0.02, 0.03], [0.45, -0.005, -0.033, 0.02, -0.18, 0.02, 0.04], [0.62, -0.005, -0.03, 0.018, -0.16, 0.02, 0.035], [0.82, 0, -0.008, 0.006, -0.05, 0.01, 0.01], rest(0.95)],
+    left: [rest(0), [0.18, -0.05, 0.2, 0.1, 0.65, 0.1, 0.25], [0.36, -0.08, 0.3, 0.16, 1.0, 0.15, 0.35], [0.52, -0.07, 0.27, 0.14, 0.85, 0.12, 0.3], [0.72, -0.04, 0.12, 0.08, 0.4, 0.06, 0.15], rest(0.95)],
+    cues: [[0.5, "cloth"]],
+  } as Clip,
 };
 export type ClipName = keyof typeof CLIPS;
 
@@ -126,6 +140,8 @@ export interface ViewInput {
   stride: number;
   sprint: boolean;
   ads: number;
+  /** night-vision flip amount, 0 (stowed) .. 1 (worn) */
+  nvg: number;
   grounded: boolean;
   slide: boolean;
   crouched: boolean;
@@ -149,6 +165,9 @@ export class ViewModel {
   /** receives timed moments from the running clip */
   onCue: ((c: Cue) => void) | null = null;
   private rig = new THREE.Group();
+  /** helmet-mounted night-vision goggles, swung by the left hand in the nvg clips */
+  private nvgRig = new THREE.Group();
+  private nvgMats: THREE.Material[] = [];
   private arms: Arms;
   private clip: { c: Clip; name: ClipName; t: number; rate: number; done: () => void } | null = null;
   private lower = 1;
@@ -227,6 +246,42 @@ export class ViewModel {
     this.blast.visible = false;
 
     this.root.add(this.rig);
+
+    // night-vision goggles: twin tubes on a bridge, hung from the helmet pivot.
+    // Stowed they sit flipped up above the view; worn they rest at the top edge.
+    const shell = plain({ color: 0x23261f, roughness: 0.6, metalness: 0.2 });
+    const dark = plain({ color: 0x141613, roughness: 0.85, metalness: 0.05 });
+    const lens = new THREE.MeshBasicMaterial({ color: 0x2e7d4f });
+    for (const m of [shell, dark, lens]) {
+      m.transparent = true;
+      this.nvgMats.push(m);
+    }
+    const tube = (sx: number) => {
+      const g = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.027, 0.03, 0.055, 20), shell);
+      body.rotation.x = Math.PI / 2;
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.026, 0.006, 10, 24), dark);
+      rim.position.z = 0.028;
+      const glass = new THREE.Mesh(new THREE.CircleGeometry(0.0235, 20), lens);
+      glass.position.z = -0.0285;
+      glass.rotation.y = Math.PI;
+      g.add(body, rim, glass);
+      g.position.set(sx * 0.044, -0.072, -0.012);
+      return g;
+    };
+    const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.105, 0.016, 0.034), shell);
+    bridge.position.set(0, -0.045, -0.012);
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.055, 0.018), dark);
+    arm.position.set(0, -0.022, -0.004);
+    const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.02, 12), dark);
+    knob.rotation.z = Math.PI / 2;
+    knob.position.set(0, -0.002, -0.004);
+    this.nvgRig.add(tube(-1), tube(1), bridge, arm, knob);
+    this.nvgRig.position.set(0, 0.185, -0.165);
+    this.nvgRig.rotation.x = -1.25;
+    this.nvgRig.visible = false;
+    this.root.add(this.nvgRig);
+
     this.root.traverse((o) => this.prime(o, gl));
     this.blast.traverse((o) => this.prime(o, gl));
     this.show(0);
@@ -400,6 +455,18 @@ export class ViewModel {
     p[5] = lerp(h.hip[5], 0, a) + (run[5] + sr * 0.04) * r + g[5] + this.roll.x * 0.05 - v.strafe * 0.035 * calm + this.lagX * 0.5 * calm + this.slideK * -0.24 * calm;
     this.rig.position.set(p[0], p[1], p[2]);
     this.rig.quaternion.setFromEuler(E.set(p[3], p[4], p[5], "YXZ"));
+
+    // goggles swing between the helmet mount (stowed) and the eyes (worn);
+    // visible only while travelling, faded out at both ends of the swing
+    {
+      const f = v.nvg;
+      const e = f * f * (3 - 2 * f);
+      this.nvgRig.position.set(0, 0.185, lerp(-0.165, -0.2, e));
+      this.nvgRig.rotation.x = lerp(-1.25, 0.3, e);
+      const vis = smooth(0, 0.08, f) * (1 - smooth(0.92, 1, f));
+      this.nvgRig.visible = vis > 0.02;
+      if (this.nvgRig.visible) for (const m of this.nvgMats) m.opacity = vis;
+    }
 
     // left hand
     const home = h.leftHome;
