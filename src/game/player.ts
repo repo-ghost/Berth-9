@@ -86,7 +86,13 @@ export class Player {
     this.sprinting = wantRun && !this.crouched && this.grounded;
 
     const target = o.wantAim ? 1 : 0;
-    this.ads = target > this.ads ? Math.min(1, this.ads + dt / o.ready) : Math.max(0, this.ads - dt / (o.ready * 0.8));
+    // clamp to the target itself: clamping to [0,1] made ads==1 with aim held
+    // take the ramp-down branch every other frame (1 -> ~0.9 -> 1 ...), a visible
+    // zoom/gun sawtooth at any frame rate, worse the lower the fps
+    this.ads =
+      target > this.ads
+        ? Math.min(target, this.ads + dt / o.ready)
+        : Math.max(target, this.ads - dt / (o.ready * 0.8));
 
     let top = this.sprinting ? 6.7 : this.crouched ? 2.4 : 4.4;
     if (my < -0.1 && !this.crouched) top *= 0.84;

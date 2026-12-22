@@ -55,6 +55,8 @@ export class Input {
   private queue = new Set<Action>();
   private mouseFire = false;
   private mouseAim = false;
+  /** last buttons bitmask any mouse event reported; the physical truth for hold-aim */
+  mouseButtons = 0;
   private aimToggle = false;
   private touchMove = { x: 0, y: 0, run: false };
   private touchFire = false;
@@ -107,6 +109,7 @@ export class Input {
     on(window, "keyup", (e: KeyboardEvent) => this.down.delete(e.code));
     on(window, "blur", () => this.release());
     on(document, "mousemove", (e: MouseEvent) => {
+      this.mouseButtons = e.buttons;
       // self-heal a missed mouseup (release outside the window, focus quirks):
       // the buttons bitmask always reflects what is actually held, so a stuck
       // fire/aim flag clears itself within a frame or two of moving the mouse
@@ -126,6 +129,7 @@ export class Input {
       }
     });
     on(this.el, "mousedown", (e: MouseEvent) => {
+      this.mouseButtons = e.buttons;
       if (!this.active) return;
       e.preventDefault();
       this.touch = false;
@@ -137,11 +141,15 @@ export class Input {
       }
     });
     on(window, "mouseup", (e: MouseEvent) => {
+      this.mouseButtons = e.buttons;
       if (e.button === 0) this.mouseFire = false;
-      if (e.button === 2 && !this.adsToggle) this.mouseAim = false;
+      // a mouseup whose own bitmask still shows RMB held is not a real release
+      // (chorded clicks / driver quirks) — keep aim; poll() reconciles every frame
+      if (e.button === 2 && !this.adsToggle && (e.buttons & 2) === 0) this.mouseAim = false;
     });
     on(window, "pointercancel", () => {
       this.mouseFire = this.mouseAim = false;
+      this.mouseButtons = 0;
     });
     on(this.el, "contextmenu", (e: Event) => e.preventDefault());
     on(
@@ -204,6 +212,7 @@ export class Input {
     this.down.clear();
     this.queue.clear();
     this.mouseFire = this.mouseAim = this.touchFire = this.touchAim = this.aimToggle = false;
+    this.mouseButtons = 0;
     this.touchMove = { x: 0, y: 0, run: false };
     this.edge.x = this.edge.y = 0;
     this.fire = this.aim = this.sprint = false;
@@ -230,6 +239,10 @@ export class Input {
   }
   dropAim() {
     this.touchAim = this.aimToggle = false;
+  }
+  /** right mouse button physically down right now (hold-aim mode) */
+  get rmbHeld() {
+    return !this.adsToggle && (this.mouseButtons & 2) !== 0;
   }
   tap(a: Action) {
     this.touch = true;
@@ -283,6 +296,9 @@ export class Input {
     const shiftFamily = b.sprint === "ShiftLeft" || b.sprint === "ShiftRight";
     this.sprint = k.has(b.sprint) || (shiftFamily && (k.has("ShiftLeft") || k.has("ShiftRight"))) || this.touchMove.run;
     this.fire = this.mouseFire || this.touchFire || k.has(b.fire) || k.has("Enter");
+    // hold-aim follows the physical bitmask, re-checked every frame: a single
+    // stray/missed/chorded mouseup event can no longer drop aim on its own
+    if (!this.adsToggle && this.active && (this.locked || this.free)) this.mouseAim = (this.mouseButtons & 2) !== 0;
     this.aim = this.mouseAim || this.touchAim || this.aimToggle;
     const lx = (k.has("ArrowRight") ? 1 : 0) - (k.has("ArrowLeft") ? 1 : 0);
     const ly = (k.has("ArrowDown") ? 1 : 0) - (k.has("ArrowUp") ? 1 : 0);
