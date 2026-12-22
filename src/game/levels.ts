@@ -90,7 +90,7 @@ export function mixEnv(a: Env, b: Env, t: number): Env {
   return out as Env;
 }
 
-export type EnemyKind = "rifle" | "rusher" | "marksman" | "heavy" | "shield";
+export type EnemyKind = "rifle" | "rusher" | "marksman" | "heavy" | "shield" | "grenadier" | "officer" | "pointman";
 
 export interface Level {
   /** 1-based number shown to the player */
@@ -179,11 +179,11 @@ const NIGHT: Level[] = [
     name: "Floodlights",
     clock: "21:15",
     hour: 3.25,
-    brief: "Full dark, mast lights on. Rushers close in fast — and shield bearers walk point. Flank them.",
+    brief: "Full dark, mast lights on. Rushers close in fast and pointmen spray from SMGs. Flank them.",
     total: 15,
     crowd: 4,
     shooters: 2,
-    mix: { rifle: 0.68, rusher: 0.32 },
+    mix: { rifle: 0.5, rusher: 0.32, pointman: 0.18 },
     aim: 0.128,
     react: 1.0,
     damage: 6.2,
@@ -231,11 +231,11 @@ const NIGHT: Level[] = [
     name: "Blackout",
     clock: "00:30",
     hour: 6.5,
-    brief: "They cut the power. Night vision on, watch for lasers.",
+    brief: "They cut the power. Night vision on, watch for lasers — grenadiers will lob frags your way.",
     total: 19,
     crowd: 4,
     shooters: 2,
-    mix: { rifle: 0.58, rusher: 0.3, shield: 0.12 },
+    mix: { rifle: 0.42, rusher: 0.26, shield: 0.12, grenadier: 0.12, pointman: 0.08 },
     aim: 0.132,
     react: 0.92,
     damage: 6.5,
@@ -283,11 +283,11 @@ const NIGHT: Level[] = [
     name: "Squall",
     clock: "03:10",
     hour: 9.17,
-    brief: "The storm lands. Marksmen take the long lanes. Look for the glint.",
+    brief: "The storm lands. Marksmen take the long lanes — and officers hunt in pairs. Look for the glint.",
     total: 22,
     crowd: 4,
     shooters: 3,
-    mix: { rifle: 0.44, rusher: 0.24, marksman: 0.2, shield: 0.12 },
+    mix: { rifle: 0.34, rusher: 0.2, marksman: 0.16, shield: 0.12, officer: 0.1, pointman: 0.08 },
     aim: 0.136,
     react: 0.86,
     damage: 6.7,
@@ -339,7 +339,7 @@ const NIGHT: Level[] = [
     total: 26,
     crowd: 5,
     shooters: 3,
-    mix: { rifle: 0.4, rusher: 0.22, marksman: 0.12, heavy: 0.13, shield: 0.13 },
+    mix: { rifle: 0.28, rusher: 0.18, marksman: 0.11, heavy: 0.11, shield: 0.11, grenadier: 0.07, officer: 0.06, pointman: 0.08 },
     aim: 0.14,
     react: 0.8,
     damage: 6.9,
@@ -400,7 +400,7 @@ export function levelAt(n: number): Level {
     total: 26 + k * 3,
     crowd: Math.min(10, 5 + Math.floor((k + 1) / 2)),
     shooters: Math.min(6, 3 + Math.floor((k + 1) / 3)),
-    mix: { rifle: 0.34, rusher: 0.23, marksman: 0.13, heavy: 0.16, shield: 0.14 },
+    mix: { rifle: 0.25, rusher: 0.18, marksman: 0.11, heavy: 0.12, shield: 0.11, grenadier: 0.08, officer: 0.07, pointman: 0.08 },
     aim: Math.min(0.3, 0.142 + k * 0.009),
     react: Math.max(0.35, 0.8 - k * 0.03),
     damage: Math.min(14, 6.9 + k * 0.4),
