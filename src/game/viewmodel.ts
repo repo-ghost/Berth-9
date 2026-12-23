@@ -179,6 +179,8 @@ interface Held {
   hip: Pose;
   /** eye to weapon origin when aiming */
   relief: number;
+  /** per-slot relief used when the weapon has no magnified optic */
+  baseRelief: number;
   recoil: { back: number; up: number; side: number; roll: number };
   travel: number;
   /** weapon tilt while sprinting */
@@ -383,7 +385,7 @@ export class ViewModel {
     m.onAfterRender = () => gl.depthRange(0, 1);
   }
 
-  private hold(weapon: Weapon, rightShift: THREE.Matrix4 | null, leftFrame: THREE.Matrix4 | null, o: Omit<Held, "weapon" | "group" | "left" | "leftHome">) {
+  private hold(weapon: Weapon, rightShift: THREE.Matrix4 | null, leftFrame: THREE.Matrix4 | null, o: Omit<Held, "weapon" | "group" | "left" | "leftHome" | "baseRelief">) {
     const group = new THREE.Group();
     const right = this.arms.right.clone();
     const left = this.arms.left.clone();
@@ -396,7 +398,7 @@ export class ViewModel {
     group.add(weapon.root, right, left);
     group.visible = false;
     this.rig.add(group);
-    this.weapons.push({ weapon, group, left, leftHome: { p: left.position.clone(), q: left.quaternion.clone() }, ...o });
+    this.weapons.push({ ...o, weapon, group, left, leftHome: { p: left.position.clone(), q: left.quaternion.clone() }, baseRelief: o.relief, relief: weapon.eyeRelief ?? o.relief });
   }
 
   private show(i: number) {
@@ -448,6 +450,7 @@ export class ViewModel {
     h.group.remove(h.weapon.root);
     h.group.add(next.root);
     h.weapon = next;
+    h.relief = next.eyeRelief ?? h.baseRelief;
     if (slot === 0) {
       const reticle = next.root.getObjectByName("reticle") as THREE.Mesh | undefined;
       if (reticle?.material && !Array.isArray(reticle.material)) this.reticle = reticle.material as THREE.ShaderMaterial;
