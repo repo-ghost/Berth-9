@@ -714,7 +714,11 @@ export class Game {
     // and swung them most of the way down, full as they settle over the eyes
     l.nvg = smooth(0.6, 0.95, this.nvgAnim);
     l.colorblind = this.dalton;
-    l.ads = this.shown.phase === "menu" ? 0 : (this.player?.ads ?? 0);
+    const activeGun = this.slot === 0 ? "k4" : this.slot === 1 ? "p2" : "eagle";
+    const scoped = scopeInstalled(activeGun, this.gunBuilds[activeGun]);
+    // A magnified optic must keep the distant target sharp; only non-scoped ADS gets
+    // the near-weapon focus effect, which otherwise smears the view through the lens.
+    l.ads = this.shown.phase === "menu" || scoped ? 0 : (this.player?.ads ?? 0);
     l.flash = this.flash;
     l.shock = this.shock;
     // goggles swing down/up MW-style: only a slight dip mid-flip (the housings

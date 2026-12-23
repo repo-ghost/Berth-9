@@ -301,8 +301,8 @@ export function buildCarbine(loadout: CarbineLoadout = BASE_CARBINE, extras: Gun
     }
     k.la("steel", [[0,-2],[5,-2],[5,4],[0,4]], 0x525457, 0, 62, 0, 28, Math.PI/2);
     k.la("steel", [[0,-2],[4.5,-2],[4.5,4],[0,4]], 0x525457, 10, 51, 1, 28, 0, Math.PI/2);
-    k.bx("steel", 15, 0.5, 0.5, 0, 51, -16, 0x8a795a, 0.1);
-    k.bx("steel", 0.5, 15, 0.5, 0, 51, -16, 0x8a795a, 0.1);
+    k.bx("steel", 17, 0.8, 0.8, 0, 51, -16, 0xffcc68, 0.1);
+    k.bx("steel", 0.8, 17, 0.8, 0, 51, -16, 0xffcc68, 0.1);
     if (extras.opticId === "variable-zoom") {
       k.bx("steel", 10, 12, 11, 14, 47, 4, 0x34373a, 1.1);
       k.bx("steel", 13, 3, 8, 14, 55, 4, 0x4b4f52, 0.8);
@@ -374,7 +374,7 @@ export function buildCarbine(loadout: CarbineLoadout = BASE_CARBINE, extras: Gun
   const root = new THREE.Group();
   root.add(k.done());
   if (loadout.optic === "scope") {
-    const lensMat = new THREE.MeshBasicMaterial({ color: extras.opticId === "thermal" ? 0xc96d32 : 0x91b9c8, transparent: true, opacity: extras.opticId === "thermal" ? 0.22 : 0.13, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
+    const lensMat = new THREE.MeshBasicMaterial({ color: extras.opticId === "thermal" ? 0xc96d32 : 0x91b9c8, transparent: true, opacity: extras.opticId === "thermal" ? 0.035 : 0.025, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
     for (const f of [-38, 37]) {
       const lens = new THREE.Mesh(new THREE.CircleGeometry(9.2*MM, 28), lensMat);
       lens.position.set(0, 51*MM, -f*MM);
@@ -724,8 +724,8 @@ export function buildEagle(loadout: import("./eagle").EagleLoadout, extras: GunE
     slide.la("steel", [[tubeR,rear+10],[tubeR+0.5,rear+5],[tubeR+2,rear+2],[bellR-1,rear],[bellR,rear+4],[bellR-1,rear+7],[tubeR+1,rear+9]], 0x3e4246, 0, 31.5, 0, 32);
     slide.la("steel", [[tubeR,front-10],[tubeR+0.5,front-5],[tubeR+2,front-2],[bellR-1,front],[bellR,front+5],[bellR-1,front+8],[tubeR+1,front+10]], 0x3e4246, 0, 31.5, 0, 32);
     // Fine etched reticle sits well inside the tube, not painted over its rear aperture.
-    slide.bx("steel", 15, 0.45, 0.45, 0, 31.5, -22, 0x8e7653, 0.1);
-    slide.bx("steel", 0.45, 15, 0.45, 0, 31.5, -22, 0x8e7653, 0.1);
+    slide.bx("steel", 17, 0.8, 0.8, 0, 31.5, -22, 0xffcc68, 0.1);
+    slide.bx("steel", 0.8, 17, 0.8, 0, 31.5, -22, 0xffcc68, 0.1);
     // Hollow circular mounting rings retain a clear sightline through the scope.
     for (const f of [-27,27]) {
       slide.la("steel", [[tubeR-0.25,f-2.2],[tubeR+3.4,f-2.2],[tubeR+3.4,f+2.2],[tubeR-0.25,f+2.2],[tubeR-0.25,f-2.2]], 0x55575a, 0, 31.5, 0, 32);
@@ -755,7 +755,7 @@ export function buildEagle(loadout: import("./eagle").EagleLoadout, extras: GunE
     const magnified = loadout.optic === "scope";
     const rear = magnified ? -49 : -41, front = magnified ? 49 : 41;
     const bellR = magnified ? 12.2 : 10.6;
-    const glassMat = new THREE.MeshBasicMaterial({ color: 0x91b9c8, transparent: true, opacity: 0.13, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
+    const glassMat = new THREE.MeshBasicMaterial({ color: 0x91b9c8, transparent: true, opacity: 0.025, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
     for (const f of [rear+5, front+5]) {
       const glass = new THREE.Mesh(new THREE.CircleGeometry((bellR-1)*MM, 32), glassMat);
       glass.position.set(0, 31.5*MM, -f*MM);
