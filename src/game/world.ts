@@ -324,6 +324,16 @@ export class World {
   private envRT: THREE.WebGLRenderTarget | null = null;
   private storm = { next: 4, t: 9, seq: [0, 0.09, 0.22] };
   private glowTex: THREE.Texture;
+  private trainingRangeRoot: THREE.Group | null = null;
+  private trainingRangeBoxes: Box[] = [];
+  private trainingState: {
+    boxes: Box[];
+    children: { object: THREE.Object3D; visible: boolean }[];
+    start: { x: number; z: number; yaw: number };
+    bounds: { x0: number; x1: number; z0: number; z1: number };
+    background: THREE.Color | THREE.Texture | null;
+    fog: THREE.Fog | THREE.FogExp2 | null;
+  } | null = null;
 
   constructor(
     readonly scene: THREE.Scene,
@@ -354,6 +364,163 @@ export class World {
     g.fillRect(0, 0, 128, 128);
     this.glowTex = new THREE.CanvasTexture(cv);
     scene.add(this.group);
+  }
+
+  /** Swaps the dockyard dressing for a self-contained indoor firing-range map. */
+  useTrainingRange(enabled: boolean) {
+    if (enabled && !this.trainingState) {
+      this.trainingState = {
+        boxes: this.phys.boxes.slice(),
+        children: this.group.children.map((object) => ({ object, visible: object.visible })),
+        start: { ...this.start },
+        bounds: { ...this.bounds },
+        background: this.scene.background instanceof THREE.Color ? this.scene.background.clone() : this.scene.background,
+        fog: this.scene.fog?.clone() ?? null,
+      };
+      for (const child of this.group.children) child.visible = child === this.sun || child === this.hemi;
+      this.phys.boxes.length = 0;
+      this.start.x = 1.5;
+      this.start.z = 24;
+      this.start.yaw = 0;
+      this.bounds.x0 = -15.2;
+      this.bounds.x1 = 15.2;
+      this.bounds.z0 = -30.6;
+      this.bounds.z1 = 30.6;
+      this.scene.background = new THREE.Color(0x15191c);
+      this.scene.fog = new THREE.FogExp2(0x15191c, 0.002);
+      if (!this.trainingRangeRoot) this.buildTrainingRange();
+      else {
+        this.trainingRangeRoot.visible = true;
+        this.phys.boxes.push(...this.trainingRangeBoxes);
+      }
+    } else if (!enabled && this.trainingState) {
+      const state = this.trainingState;
+      if (this.trainingRangeRoot) this.trainingRangeRoot.visible = false;
+      this.phys.boxes.splice(0, this.phys.boxes.length, ...state.boxes);
+      for (const child of state.children) child.object.visible = child.visible;
+      Object.assign(this.start, state.start);
+      Object.assign(this.bounds, state.bounds);
+      this.scene.background = state.background;
+      this.scene.fog = state.fog;
+      this.trainingState = null;
+    }
+  }
+
+  private buildTrainingRange() {
+    const root = (this.trainingRangeRoot = new THREE.Group());
+    root.name = "original-indoor-firing-range";
+    const concrete = new THREE.MeshStandardMaterial({ color: 0x45494a, roughness: 0.96, metalness: 0.04 });
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0x626464, roughness: 0.9, metalness: 0.08 });
+    const dark = new THREE.MeshStandardMaterial({ color: 0x202526, roughness: 0.84, metalness: 0.16 });
+    const steel = new THREE.MeshStandardMaterial({ color: 0x343a3b, roughness: 0.62, metalness: 0.55 });
+    const yellow = new THREE.MeshStandardMaterial({ color: 0xd3a32a, roughness: 0.74, metalness: 0.16 });
+    const glow = new THREE.MeshBasicMaterial({ color: 0xd9e7dd, toneMapped: false });
+    const warning = new THREE.MeshBasicMaterial({ color: 0xe3b13a, toneMapped: false });
+    const meshBox = (w: number, h: number, d: number, x: number, y: number, z: number, material: THREE.Material, shadow = false) => {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
+      mesh.position.set(x, y, z);
+      mesh.castShadow = shadow;
+      mesh.receiveShadow = shadow;
+      root.add(mesh);
+      return mesh;
+    };
+    const sign = (text: string, detail: string, x: number, y: number, z: number, rotationY = 0) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 512;
+      canvas.height = 192;
+      const ctx = canvas.getContext("2d");
+      if (ctx) {
+        ctx.fillStyle = "#171b1c";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.strokeStyle = "#d4a62d";
+        ctx.lineWidth = 8;
+        ctx.strokeRect(5, 5, 502, 182);
+        ctx.fillStyle = "#eee9dc";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.font = "900 52px sans-serif";
+        ctx.fillText(text, 256, 77);
+        ctx.fillStyle = "#d6a833";
+        ctx.font = "700 23px sans-serif";
+        ctx.fillText(detail, 256, 139);
+      }
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      const material = new THREE.MeshBasicMaterial({ map: texture, toneMapped: false, side: THREE.DoubleSide });
+      const panel = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 1), material);
+      panel.position.set(x, y, z);
+      panel.rotation.y = rotationY;
+      root.add(panel);
+    };
+
+    // Compact, enclosed concrete gallery with a long clear sightline to the bullet trap.
+    meshBox(30.4, 0.4, 62.2, 0, -0.2, 0, concrete, true);
+    meshBox(30.4, 0.42, 62.2, 0, 7.35, 0, dark);
+    meshBox(0.42, 7.2, 62.2, -15, 3.58, 0, wallMat, true);
+    meshBox(0.42, 7.2, 62.2, 15, 3.58, 0, wallMat, true);
+    meshBox(30.4, 7.2, 0.5, 0, 3.58, -30.85, dark, true);
+    // A sealed, framed entry wall keeps the training lane enclosed behind the firing line.
+    meshBox(11.6, 7.2, 0.5, -9.4, 3.58, 30.85, wallMat, true);
+    meshBox(11.6, 7.2, 0.5, 9.4, 3.58, 30.85, wallMat, true);
+    meshBox(7.2, 6.3, 0.5, 0, 3.15, 30.85, wallMat, true);
+    meshBox(7.2, 1.05, 0.5, 0, 6.82, 30.85, wallMat, true);
+
+    // Layered bullet-trap wall, painted safety bands, and worn concrete panels.
+    meshBox(29.5, 2.1, 0.22, 0, 1.15, -30.45, steel);
+    meshBox(29.5, 0.16, 0.24, 0, 2.25, -30.32, yellow);
+    for (let i = 0; i < 10; i++) {
+      const x = -13.1 + i * 2.9;
+      meshBox(0.055, 2.2, 0.07, x, 1.16, -30.18, warning);
+    }
+    for (const side of [-1, 1]) {
+      for (const z of [-24, -12, 0, 12, 24]) {
+        meshBox(0.055, 1.05, 0.055, side * 14.72, 1.55, z, steel);
+        meshBox(0.08, 0.08, 2.1, side * 14.72, 2.25, z, yellow);
+      }
+      for (const y of [2.7, 4.6, 6.55]) meshBox(0.18, 0.12, 61.5, side * 14.68, y, 0, steel);
+    }
+
+    // Painted lane markings and numbered firing positions.
+    for (const x of [-10.5, -3.5, 3.5, 10.5]) {
+      meshBox(0.09, 0.018, 47, x, 0.012, -2.5, warning);
+      meshBox(1.4, 0.024, 0.12, x, 0.016, 18.2, yellow);
+      meshBox(1.4, 0.024, 0.12, x, 0.016, 16.8, yellow);
+    }
+    // Low dividers separate the firing stalls without obstructing the long target lanes.
+    for (const x of [-7, 0, 7]) {
+      meshBox(0.13, 1.12, 7.2, x, 0.56, 20.5, steel);
+      meshBox(0.2, 0.08, 7.3, x, 1.16, 20.5, yellow);
+      this.trainingRangeBoxes.push(this.phys.add(x, 20.5, 0.13, 7.2, 0, 1.12, 0, "metal", { quiet: true }));
+    }
+
+    // Overhead acoustic panels, fluorescent fixtures, and an original range sign.
+    for (const z of [24, 12, 0, -12, -24]) {
+      meshBox(24, 0.11, 1.2, 0, 6.75, z, steel);
+      meshBox(5.4, 0.08, 0.34, 0, 6.62, z, glow);
+      const light = new THREE.PointLight(0xffe8c6, 48, 21, 2);
+      light.position.set(0, 6.25, z);
+      light.castShadow = false;
+      root.add(light);
+    }
+    for (const x of [-9, -3, 3, 9]) {
+      meshBox(0.12, 0.08, 0.34, x, 6.62, 18.7, glow);
+      meshBox(1.1, 0.09, 0.12, x, 5.95, 18.7, dark);
+    }
+    sign("FIRING RANGE", "AUTHORIZED TRAINING ONLY", 0, 5.9, 30.54, Math.PI);
+    sign("BACKSTOP", "KEEP MUZZLE DOWNRANGE", 0, 4.7, -30.16);
+    sign("LANE 01", "25 METER LINE", -14.72, 3.5, 13, Math.PI / 2);
+    sign("LANE 04", "40 METER LINE", 14.72, 3.5, -14, -Math.PI / 2);
+
+    this.trainingRangeBoxes.push(
+      this.phys.add(-15, 0, 0.42, 62.2, 0, 7.2, 0, "concrete"),
+      this.phys.add(15, 0, 0.42, 62.2, 0, 7.2, 0, "concrete"),
+      this.phys.add(0, -30.85, 30.4, 0.5, 0, 7.2, 0, "metal"),
+      this.phys.add(-9.4, 30.85, 11.6, 0.5, 0, 7.2, 0, "concrete"),
+      this.phys.add(9.4, 30.85, 11.6, 0.5, 0, 7.2, 0, "concrete"),
+      this.phys.add(0, 30.85, 7.2, 0.5, 0, 7.35, 0, "concrete"),
+      this.phys.add(0, -30.45, 29.5, 0.22, 0, 2.25, 0, "metal", { quiet: true }),
+    );
+    this.scene.add(root);
   }
 
   async build(tick: (label: string) => Promise<void>) {
@@ -1800,7 +1967,7 @@ export class World {
     d.y = Math.max(d.y, 0.33);
     d.normalize().multiplyScalar(90);
     this.sun.shadow.needsUpdate = true;
-    this.rain.visible = e.rain > 0.01;
+    this.rain.visible = !this.trainingState && e.rain > 0.01;
     this.rain.material.uniforms.uAmount.value = e.rain;
     this.shore.opacity = 0.15 + e.city;
     this.windows.color.set(0xffc887).multiplyScalar(0.05 + e.city * 2.1);
@@ -1888,6 +2055,16 @@ export class World {
   dispose() {
     this.envRT?.dispose();
     this.pmrem.dispose();
+    this.trainingRangeRoot?.traverse((o) => {
+      if (!(o instanceof THREE.Mesh)) return;
+      o.geometry.dispose();
+      const materials = Array.isArray(o.material) ? o.material : [o.material];
+      for (const material of materials) {
+        if ("map" in material && material.map instanceof THREE.Texture) material.map.dispose();
+        material.dispose();
+      }
+    });
+    this.trainingRangeRoot?.removeFromParent();
     this.group.traverse((o) => {
       const m = o as THREE.Mesh;
       m.geometry?.dispose();
