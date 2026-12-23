@@ -1021,10 +1021,18 @@ export class Game {
       this.slow -= real;
       dt *= lerp(1, 0.26, smooth(0, 0.4, this.slow));
     }
-    const live = this.shown.phase === "play" && this.ended !== "lost";
+    // ended (last enemy down, or the player down): the end screen is only
+    // endT away, but until then the player must not be able to walk, look,
+    // or shoot — otherwise they ghost around an empty yard in slow-mo
+    const live = this.shown.phase === "play" && !this.ended;
     input.poll(real);
     if (live) this.turn(real);
     else input.takeLook();
+    if (this.ended) {
+      input.moveX = input.moveY = 0;
+      input.sprint = false;
+      input.dropEdges();
+    }
 
     const s = this.spec();
     const reloading = vm.clipName === s.clips[0] || vm.clipName === s.clips[1];
