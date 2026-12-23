@@ -61,20 +61,72 @@ interface Outfit {
   heavy: boolean;
   /** width multiplier baked into the torso/limb geometry — each kind has its own build */
   bulk: number;
+  /** face tone, varies per variant */
+  skin: string;
 }
 
 const OUTFITS: Record<EnemyKind, Outfit> = {
   // terminal worker: hi-vis torso, orange hard hat, slim build
-  rifle: { top: "#e8b71a", legs: "#46403a", gear: "#3a3a36", hat: "#e07b26", camoTop: false, headgear: "helmet", heavy: false, bulk: 0.92 },
+  rifle: { top: "#e8b71a", legs: "#46403a", gear: "#3a3a36", hat: "#e07b26", camoTop: false, headgear: "helmet", heavy: false, bulk: 0.92, skin: "#8a6550" },
   // brawler: maroon hoodie, short and stocky
-  rusher: { top: "#7e2f22", legs: "#2c2824", gear: "#1e1e1e", hat: "#3a2a26", camoTop: false, headgear: "hood", heavy: false, bulk: 1.12 },
+  rusher: { top: "#7e2f22", legs: "#2c2824", gear: "#1e1e1e", hat: "#3a2a26", camoTop: false, headgear: "hood", heavy: false, bulk: 1.12, skin: "#8a6550" },
   // stalker: slate long coat, balaclava, tall and thin
-  marksman: { top: "#3a4250", legs: "#2f343c", gear: "#22262c", hat: "#22252a", camoTop: false, headgear: "balaclava", heavy: false, bulk: 0.94 },
-  heavy: { top: "#2f3336", legs: "#2f3336", gear: "#454947", hat: "#383b39", camoTop: false, headgear: "visor", heavy: true, bulk: 1.18 },
-  shield: { top: "#394047", legs: "#2c3136", gear: "#20242a", hat: "#23262b", camoTop: false, headgear: "visor", heavy: true, bulk: 1.12 },
-  grenadier: { top: "#6b6c4b", legs: "#55573f", gear: "#3b3a2a", hat: "#4c4d36", camoTop: true, headgear: "cap", heavy: false, bulk: 1.04 },
-  officer: { top: "#31363f", legs: "#22262d", gear: "#191b1f", hat: "#701d24", camoTop: false, headgear: "beret", heavy: false, bulk: 0.96 },
-  pointman: { top: "#7a5636", legs: "#3f3a33", gear: "#2a2723", hat: "#54432e", camoTop: false, headgear: "cap", heavy: false, bulk: 0.95 },
+  marksman: { top: "#3a4250", legs: "#2f343c", gear: "#22262c", hat: "#22252a", camoTop: false, headgear: "balaclava", heavy: false, bulk: 0.94, skin: "#8a6550" },
+  heavy: { top: "#2f3336", legs: "#2f3336", gear: "#454947", hat: "#383b39", camoTop: false, headgear: "visor", heavy: true, bulk: 1.18, skin: "#6b4a38" },
+  shield: { top: "#394047", legs: "#2c3136", gear: "#20242a", hat: "#23262b", camoTop: false, headgear: "visor", heavy: true, bulk: 1.12, skin: "#8a6550" },
+  grenadier: { top: "#6b6c4b", legs: "#55573f", gear: "#3b3a2a", hat: "#4c4d36", camoTop: true, headgear: "cap", heavy: false, bulk: 1.04, skin: "#8a6550" },
+  officer: { top: "#31363f", legs: "#22262d", gear: "#191b1f", hat: "#701d24", camoTop: false, headgear: "beret", heavy: false, bulk: 0.96, skin: "#8a6550" },
+  pointman: { top: "#7a5636", legs: "#3f3a33", gear: "#2a2723", hat: "#54432e", camoTop: false, headgear: "cap", heavy: false, bulk: 0.95, skin: "#8a6550" },
+};
+
+/**
+ * Per-spawn looks within a kind: different colours, headgear and skin tones,
+ * so two soldiers of the same kind never read as clones. Overrides are merged
+ * over OUTFITS (bulk and heavy stay with the kind).
+ */
+const VARIANTS: Record<EnemyKind, Partial<Outfit>[]> = {
+  rifle: [
+    { headgear: "helmet", top: "#e8b71a", legs: "#46403a", gear: "#3a3a36", hat: "#e07b26", skin: "#8a6550" },
+    { headgear: "cap", top: "#a8c832", legs: "#3d4438", gear: "#33352f", hat: "#5a6a2e", skin: "#6b4a38" },
+    { headgear: "helmet", top: "#5a5348", legs: "#3a362f", gear: "#2e2c28", hat: "#4a4238", skin: "#c99a74" },
+    { headgear: "cap", top: "#c96a1e", legs: "#40392e", gear: "#36302a", hat: "#7a4a22", skin: "#4e3628" },
+  ],
+  rusher: [
+    { headgear: "hood", top: "#7e2f22", legs: "#2c2824", gear: "#1e1e1e", hat: "#3a2a26", skin: "#8a6550" },
+    { headgear: "hood", top: "#6a6a68", legs: "#33302c", gear: "#262422", hat: "#4a4a48", skin: "#a87a5c" },
+    { headgear: "hood", top: "#222222", legs: "#26221e", gear: "#1a1a1a", hat: "#2c2c2c", skin: "#6b4a38" },
+    { headgear: "hood", top: "#55604a", legs: "#33352e", gear: "#24261f", hat: "#41492f", skin: "#c99a74" },
+  ],
+  marksman: [
+    { headgear: "balaclava", top: "#3a4250", legs: "#2f343c", gear: "#22262c", hat: "#22252a", skin: "#8a6550" },
+    { headgear: "balaclava", top: "#3d4a33", legs: "#31382b", gear: "#242a1e", hat: "#232b1d", skin: "#6b4a38" },
+    { headgear: "balaclava", top: "#232a36", legs: "#202630", gear: "#171c24", hat: "#161b22", skin: "#a87a5c" },
+  ],
+  heavy: [
+    { headgear: "visor", top: "#2f3336", legs: "#2f3336", gear: "#454947", hat: "#383b39", skin: "#6b4a38" },
+    { headgear: "visor", top: "#6a5a42", legs: "#5a4d38", gear: "#4a4234", hat: "#54482f", skin: "#8a6550" },
+    { headgear: "visor", top: "#1c1e20", legs: "#1c1e20", gear: "#26282a", hat: "#141516", skin: "#4e3628" },
+  ],
+  shield: [
+    { headgear: "visor", top: "#394047", legs: "#2c3136", gear: "#20242a", hat: "#23262b", skin: "#8a6550" },
+    { headgear: "visor", top: "#35506a", legs: "#2e4158", gear: "#20324a", hat: "#24384e", skin: "#a87a5c" },
+    { headgear: "visor", top: "#4a5238", legs: "#3c442e", gear: "#303721", hat: "#3f4630", skin: "#6b4a38" },
+  ],
+  grenadier: [
+    { headgear: "cap", top: "#6b6c4b", legs: "#55573f", gear: "#3b3a2a", hat: "#4c4d36", skin: "#8a6550" },
+    { headgear: "cap", top: "#4a4d33", legs: "#3e402c", gear: "#2e2f22", hat: "#3a3c28", skin: "#c99a74" },
+    { headgear: "cap", top: "#72573c", legs: "#5a4630", gear: "#423627", hat: "#5c4a31", skin: "#6b4a38" },
+  ],
+  officer: [
+    { headgear: "beret", top: "#31363f", legs: "#22262d", gear: "#191b1f", hat: "#701d24", skin: "#8a6550" },
+    { headgear: "beret", top: "#4a4540", legs: "#35302c", gear: "#26221e", hat: "#1c1c1e", skin: "#a87a5c" },
+    { headgear: "beret", top: "#2e3d5e", legs: "#232c44", gear: "#18203a", hat: "#5a1f28", skin: "#6b4a38" },
+  ],
+  pointman: [
+    { headgear: "cap", top: "#7a5636", legs: "#3f3a33", gear: "#2a2723", hat: "#54432e", skin: "#8a6550" },
+    { headgear: "cap", top: "#4a3826", legs: "#33302a", gear: "#24211c", hat: "#3d2f20", skin: "#c99a74" },
+    { headgear: "cap", top: "#4d5248", legs: "#3c4039", gear: "#2a2d28", hat: "#42473e", skin: "#6b4a38" },
+  ],
 };
 
 interface Part {
@@ -331,8 +383,8 @@ function dress(c: number) {
     return out;
   };
 
-  const make = (kind: EnemyKind) => {
-    const o = OUTFITS[kind];
+  const make = (kind: EnemyKind, vi = 0) => {
+    const o: Outfit = { ...OUTFITS[kind], ...VARIANTS[kind][vi % VARIANTS[kind].length] };
     const list: Key[] = ["body", "gear", "head", "ends"];
     if (o.headgear === "helmet") list.push("helmet", "goggles");
     if (o.headgear === "hood") list.push("hood", "goggles");
@@ -367,7 +419,7 @@ function dress(c: number) {
           }
         } else if (key === "head") {
           const eyes = y > 1.672 && y < 1.722 && z < -0.06 && Math.abs(x) < 0.062;
-          tone = eyes ? "#8a6550" : kind === "rusher" ? "#2c2926" : "#2a2c2d";
+          tone = eyes ? o.skin : kind === "rusher" ? "#2c2926" : "#2a2c2d";
           finish = eyes ? 0.3 : 0.55;
         } else if (key === "goggles") {
           tone = z < -0.075 ? "#0a0c10" : "#1d1e1f";
@@ -422,9 +474,10 @@ function dress(c: number) {
 }
 
 export interface Wardrobe {
-  bodies: Record<EnemyKind, THREE.BufferGeometry>;
+  /** one baked geometry per outfit variant of the kind */
+  bodies: Record<EnemyKind, THREE.BufferGeometry[]>;
   /** coarser versions for soldiers further away */
-  distant: Record<EnemyKind, THREE.BufferGeometry>;
+  distant: Record<EnemyKind, THREE.BufferGeometry[]>;
   guns: Record<EnemyKind, THREE.BufferGeometry>;
   /** fresh cloth material per soldier, so each spawn can wear a slightly different tint */
   makeCloth: () => THREE.MeshStandardMaterial;
@@ -440,12 +493,16 @@ export interface Wardrobe {
 export async function buildWardrobe(fine: boolean, tick: () => Promise<void>): Promise<Wardrobe> {
   const near = dress(fine ? 1 : 1.5);
   const far = dress(fine ? 1.75 : 2.1);
-  const bodies = {} as Record<EnemyKind, THREE.BufferGeometry>;
-  const distant = {} as Record<EnemyKind, THREE.BufferGeometry>;
+  const bodies = {} as Record<EnemyKind, THREE.BufferGeometry[]>;
+  const distant = {} as Record<EnemyKind, THREE.BufferGeometry[]>;
   for (const k of Object.keys(OUTFITS) as EnemyKind[]) {
-    bodies[k] = near(k);
-    distant[k] = far(k);
-    await tick();
+    bodies[k] = [];
+    distant[k] = [];
+    for (let vi = 0; vi < VARIANTS[k].length; vi++) {
+      bodies[k].push(near(k, vi));
+      distant[k].push(far(k, vi));
+      await tick();
+    }
   }
   const pistol = buildEnemyRifle("pistol");
   return {
@@ -569,6 +626,7 @@ export class Soldier {
   private phase = Math.random();
   private size = 1;
   private bulk = 1;
+  private variant = 0;
   private clothMat: THREE.MeshStandardMaterial;
   private prev = Array.from({ length: JOINTS }, v);
   private rod = [v(), v(), v(), v()];
@@ -605,7 +663,7 @@ export class Soldier {
       inv.push(m[i].clone().invert());
     }
     this.clothMat = w.makeCloth();
-    this.body = new THREE.SkinnedMesh(w.bodies.rifle, this.clothMat);
+    this.body = new THREE.SkinnedMesh(w.bodies.rifle[0], this.clothMat);
     this.body.bind(new THREE.Skeleton(this.bones, inv), new THREE.Matrix4());
     this.body.castShadow = this.body.receiveShadow = true;
     this.body.boundingSphere = new THREE.Sphere(v(), 1.5);
@@ -621,12 +679,13 @@ export class Soldier {
   outfit(kind: EnemyKind) {
     this.kind = kind;
     this.sidearm = false;
-    this.body.geometry = this.w.bodies[kind];
+    this.variant = Math.floor(Math.random() * this.w.bodies[kind].length);
+    this.body.geometry = this.w.bodies[kind][this.variant];
     this.gun.geometry = this.w.guns[kind];
     const base = kind === "heavy" ? 1.09 : kind === "rusher" ? 0.94 : kind === "shield" ? 1.03 : kind === "officer" ? 1.01 : kind === "pointman" ? 0.97 : kind === "marksman" ? 1.06 : 1;
     this.size = base * rand(0.965, 1.045);
     this.bulk = OUTFITS[kind].bulk;
-    this.clothMat.color.setRGB(rand(0.86, 1.04), rand(0.88, 1.02), rand(0.86, 1.05));
+    this.clothMat.color.setRGB(rand(0.8, 1.1), rand(0.82, 1.08), rand(0.8, 1.1));
     this.limp = false;
     this.still = 0;
     this.show(true);
@@ -646,7 +705,7 @@ export class Soldier {
 
   /** Swaps to the lighter mesh when far from the eye. */
   detail(distance: number) {
-    const g = (distance > 17 ? this.w.distant : this.w.bodies)[this.kind];
+    const g = (distance > 17 ? this.w.distant : this.w.bodies)[this.kind][this.variant];
     if (this.body.geometry !== g) this.body.geometry = g;
   }
 
