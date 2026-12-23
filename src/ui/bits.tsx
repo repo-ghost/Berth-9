@@ -116,7 +116,7 @@ export function keyLabel(code: string): string {
 
 export type IconName =
   | "fire" | "aim" | "reload" | "jump" | "crouch" | "swap"
-  | "frag" | "melee" | "nvg" | "strike" | "pause" | "rotate" | "pickup";
+  | "frag" | "melee" | "nvg" | "strike" | "pause" | "rotate" | "pickup" | "weapon";
 
 const GLYPHS: Record<IconName, ReactNode> = {
   // reticle ring with a bullet at its heart
@@ -210,6 +210,14 @@ const GLYPHS: Record<IconName, ReactNode> = {
     <>
       <path d="M5 7.5h14l1 13H4l1-13Z" />
       <path d="M8.5 8V6a3.5 3.5 0 0 1 7 0v2M12 11v5m-2-2 2 2 2-2" />
+    </>
+  ),
+  // Original compact pistol silhouette for the ground-weapon prompt.
+  weapon: (
+    <>
+      <path d="M3 7.5h11.7l2 2.2h3.8v3.1h-8.1l-2.2-1.6H8.8l-1.2 1.6H4.8V9.5H3z" />
+      <path d="M9.4 12.8h4.3l-1.1 5.6h-3.1zM18.4 12.8h2.2v2.1h-2.2" />
+      <path d="M4 6h10.5" />
     </>
   ),
   // rotate-the-phone hint: circular arrow around a phone

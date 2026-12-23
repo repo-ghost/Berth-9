@@ -506,15 +506,16 @@ export function buildEagle(loadout: import("./eagle").EagleLoadout): Weapon {
     const magnified = loadout.optic === "scope";
     const rear = magnified ? -49 : -41, front = magnified ? 49 : 41;
     const tubeR = magnified ? 6.8 : 5.9, bellR = magnified ? 12.2 : 10.6;
-    slide.rod("steel", tubeR, rear+8, front-8, 0x34373a, 0, 31.5, 32);
+    // Thin-walled tube profile stays open at both ends; no solid cylinder caps across the sightline.
+    slide.la("steel", [[tubeR,rear+8],[tubeR,rear+6],[tubeR,front-6],[tubeR,front-8]], 0x34373a, 0, 31.5, 0, 32);
     slide.la("steel", [[tubeR,rear+10],[tubeR+0.5,rear+5],[tubeR+2,rear+2],[bellR-1,rear],[bellR,rear+4],[bellR-1,rear+7],[tubeR+1,rear+9]], 0x3e4246, 0, 31.5, 0, 32);
     slide.la("steel", [[tubeR,front-10],[tubeR+0.5,front-5],[tubeR+2,front-2],[bellR-1,front],[bellR,front+5],[bellR-1,front+8],[tubeR+1,front+10]], 0x3e4246, 0, 31.5, 0, 32);
-    // Blue-green coated objective and ocular lenses sit inside raised protective rims.
-    slide.la("steel", [[0,rear],[bellR-1,rear],[bellR-1,rear+0.8],[0,rear+0.8]], 0x2b5265, 0, 31.5, 0, 32);
-    slide.la("steel", [[0,front+7],[bellR-1,front+7],[bellR-1,front+7.8],[0,front+7.8]], 0x315c70, 0, 31.5, 0, 32);
-    // Four thick tube collars read as actual circular mounting rings, with a bridge and clamp feet.
+    // Fine etched reticle sits well inside the tube, not painted over its rear aperture.
+    slide.bx("steel", 15, 0.45, 0.45, 0, 31.5, -22, 0x8e7653, 0.1);
+    slide.bx("steel", 0.45, 15, 0.45, 0, 31.5, -22, 0x8e7653, 0.1);
+    // Hollow circular mounting rings retain a clear sightline through the scope.
     for (const f of [-27,27]) {
-      slide.rod("steel", tubeR+3.4, f-2.2, f+2.2, 0x55575a, 0, 31.5, 32);
+      slide.la("steel", [[tubeR-0.25,f-2.2],[tubeR+3.4,f-2.2],[tubeR+3.4,f+2.2],[tubeR-0.25,f+2.2],[tubeR-0.25,f-2.2]], 0x55575a, 0, 31.5, 0, 32);
       slide.bx("alloy", 19, 3.2, 15, 0, 20.2, f, 0x44464a, 1.3);
       slide.bx("steel", 3.4, 7, 10, 0, 24, f, 0x515357, 1);
     }
@@ -525,6 +526,18 @@ export function buildEagle(loadout: import("./eagle").EagleLoadout): Weapon {
     slide.bx("steel", 18, 2.2, 7, 0, 18.7, 0, 0x55575a, 0.8);
   }
   const bolt = slide.done();
+  if (loadout.optic === "long" || loadout.optic === "scope") {
+    const magnified = loadout.optic === "scope";
+    const rear = magnified ? -49 : -41, front = magnified ? 49 : 41;
+    const bellR = magnified ? 12.2 : 10.6;
+    const glassMat = new THREE.MeshBasicMaterial({ color: 0x91b9c8, transparent: true, opacity: 0.13, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
+    for (const f of [rear+5, front+5]) {
+      const glass = new THREE.Mesh(new THREE.CircleGeometry((bellR-1)*MM, 32), glassMat);
+      glass.position.set(0, 31.5*MM, -f*MM);
+      glass.userData.gunOrder = 1;
+      bolt.add(glass);
+    }
+  }
   const bead = new THREE.SphereGeometry(0.85*MM, 12, 8);
   const tr = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.25, 2.2, 0.7) });
   for (const [x,f] of [[0,84],[-6.6,-87],[6.6,-87]] as const) {
