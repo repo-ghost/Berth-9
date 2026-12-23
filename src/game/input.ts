@@ -7,6 +7,7 @@ export type Action =
   | "swap"
   | "primary"
   | "sidearm"
+  | "eagle"
   | "frag"
   | "melee"
   | "nvg"
@@ -27,6 +28,7 @@ export const DEFAULT_BINDS: Record<string, string> = {
   swap: "KeyQ",
   primary: "Digit1",
   sidearm: "Digit2",
+  eagle: "Digit3",
   frag: "KeyG",
   melee: "KeyV",
   nvg: "KeyN",

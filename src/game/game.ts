@@ -1,9 +1,10 @@
 import * as THREE from "three";
 import { Audio, type Sound } from "./audio";
+import { BASE_EAGLE, eagleSpec, loadoutLabel, type EagleLoadout } from "./eagle";
 import { Squad, TRAITS, type Enemy } from "./enemies";
 import { Fx } from "./fx";
 import { at, Batch, lathe, prism } from "./geo";
-import { buildFrag, enemyGunMaterial } from "./gun";
+import { buildEagle, buildFrag, enemyGunMaterial } from "./gun";
 import { Input } from "./input";
 import { levelAt, LEVELS, mixEnv, type EnemyKind, type Env, type Level } from "./levels";
 import { plain, U } from "./materials";
@@ -271,8 +272,13 @@ export class Game {
   private startScore = 0;
   private best: number;
   private taken: Partial<Record<Upgrade["id"], number>> = {};
-  private ammo = SPECS.map((s) => ({ mag: s.size, reserve: s.reserve }));
+  private ammo = [...SPECS.map((s) => ({ mag: s.size, reserve: s.reserve })), { mag: 0, reserve: 0 }];
   private slot = 0;
+  /** Desert Eagle (slot 2): loadout held, and whether one has been picked up yet */
+  private eagle: EagleLoadout = BASE_EAGLE;
+  private hasEagle = false;
+  /** Eagles laid on the ground by dead enemies, waiting to be picked up */
+  private droppedEagles: { root: THREE.Group; loadout: EagleLoadout; mag: number; reserve: number }[] = [];
   private frags = 2;
   private streak = 0;
   private sorties: Sortie[] = [];
@@ -861,6 +867,7 @@ export class Game {
   }
 
   private spec(i = this.slot): Spec {
+    if (i === 2) return eagleSpec(this.eagle);
     const s = SPECS[i];
     return i === 0 ? { ...s, size: s.size + this.has("mag") * 10 } : s;
   }
@@ -872,7 +879,10 @@ export class Game {
     this.frags = 2;
     this.streak = 0;
     this.slot = 0;
-    this.ammo = SPECS.map((s) => ({ mag: s.size, reserve: s.reserve }));
+    this.ammo = [...SPECS.map((s) => ({ mag: s.size, reserve: s.reserve })), { mag: 0, reserve: 0 }];
+    this.eagle = BASE_EAGLE;
+    this.hasEagle = false;
+    this.clearDroppedEagles();
     this.enter(n);
   }
 
@@ -882,7 +892,8 @@ export class Game {
     this.streak = 0;
     this.slot = 0;
     this.frags = Math.max(this.frags, 2 + this.has("frags") * 2);
-    this.ammo = SPECS.map((s, i) => ({ mag: this.spec(i).size, reserve: s.reserve }));
+    this.ammo = [...SPECS.map((s, i) => ({ mag: this.spec(i).size, reserve: s.reserve })), this.hasEagle ? { mag: this.ammo[2].mag, reserve: this.ammo[2].reserve } : { mag: 0, reserve: 0 }];
+    this.clearDroppedEagles();
     this.enter(this.level.n);
   }
 
@@ -893,6 +904,14 @@ export class Game {
     a.mag = this.spec(0).size;
     a.reserve = Math.max(a.reserve, SPECS[0].reserve);
     this.ammo[1].mag = SPECS[1].size;
+    if (this.hasEagle) {
+      const e = this.ammo[2];
+      const need = Math.min(this.spec(2).size - e.mag, e.reserve);
+      if (need > 0) {
+        e.mag += need;
+        e.reserve -= need;
+      }
+    }
     this.frags = Math.max(Math.min(this.frags + 1, 4), 2 + this.has("frags") * 2);
     this.enter(this.level.n + 1);
   }
@@ -1280,7 +1299,14 @@ export class Game {
 
     if (input.took("nvg")) this.goggles();
     if (input.took("strike")) this.call();
-    const pick = input.took("swap") ? 1 - this.slot : input.took("primary") ? 0 : input.took("sidearm") ? 1 : -1;
+    const cycle = (from: number) => {
+      let next = from;
+      do {
+        next = (next + 1) % 3;
+      } while (next === 2 && !this.hasEagle);
+      return next;
+    };
+    const pick = input.took("swap") ? cycle(this.slot) : input.took("primary") ? 0 : input.took("sidearm") ? 1 : input.took("eagle") && this.hasEagle ? 2 : -1;
     if (pick >= 0 && pick !== this.slot && vm.clipName !== "frag" && vm.clipName !== "nvgOn" && vm.clipName !== "nvgOff" && vm.swap(pick)) {
       this.slot = pick;
       this.cool = 0.34;
@@ -1752,11 +1778,50 @@ export class Game {
 
   /* -------------------------------------------------------------- odds and ends */
 
+  /** Lays a dead enemy's Desert Eagle on the ground where it fell. */
+  private dropEagle(e: Enemy) {
+    if (!e.eagle) return;
+    const root = buildEagle(e.eagle).root;
+    root.rotation.z = Math.PI / 2;
+    root.position.set(e.pos.x, e.pos.y + 0.04, e.pos.z);
+    this.scene.add(root);
+    const size = eagleSpec(e.eagle).size;
+    const mag = Math.max(1, Math.round(size * rand(0.4, 1)));
+    this.droppedEagles.push({ root, loadout: e.eagle, mag, reserve: Math.round(rand(14, 28)) });
+  }
+
+  private clearDroppedEagles() {
+    for (const d of this.droppedEagles) this.scene.remove(d.root);
+    this.droppedEagles.length = 0;
+  }
+
+  /** Walking over a dropped Eagle takes it, attachments and rounds included. */
+  private pickupEagles() {
+    const p = this.player.pos;
+    for (let i = this.droppedEagles.length - 1; i >= 0; i--) {
+      const d = this.droppedEagles[i];
+      if (Math.hypot(d.root.position.x - p.x, d.root.position.z - p.z) > 1.6) continue;
+      this.scene.remove(d.root);
+      this.droppedEagles.splice(i, 1);
+      this.eagle = d.loadout;
+      this.hasEagle = true;
+      this.ammo[2] = { mag: d.mag, reserve: d.reserve };
+      this.vm.setEagle(d.loadout);
+      this.audio.play("pickup", { gain: 0.6, bus: "ui" });
+      this.emit({ type: "toast", text: `${loadoutLabel(d.loadout)} · ${d.mag} rounds`, tone: "plain" });
+    }
+  }
+
   /** Walking over the fallen refills the carbine. */
   private scavenge() {
     const p = this.player.pos;
     for (const e of this.squad.enemies) {
-      if (e.alive || !e.loot || !e.body.body.visible || e.deadFor < 0.35) continue;
+      if (e.alive || !e.body.body.visible || e.deadFor < 0.35) continue;
+      if (!e.eagleDropped) {
+        e.eagleDropped = true;
+        this.dropEagle(e);
+      }
+      if (!e.loot) continue;
       const c = e.body.chest;
       if (Math.hypot(c.x - p.x, c.z - p.z) > 1.7 || Math.abs(c.y - p.y) > 1.4) continue;
       e.loot = false;
@@ -1769,6 +1834,7 @@ export class Game {
       this.audio.play("pickup", { gain: 0.55, bus: "ui" });
       this.emit({ type: "toast", text: [n > 0 ? `${n} rounds` : "", frag ? "1 frag" : ""].filter(Boolean).join(", "), tone: "plain" });
     }
+    this.pickupEagles();
   }
 
   private beam(o: THREE.Vector3, d: THREE.Vector3, c: [number, number, number], w = 0.007) {
@@ -1814,7 +1880,7 @@ export class Game {
     const h = this.host.clientHeight || window.innerHeight;
     v.hp = p.hp;
     v.maxHp = this.maxHp;
-    v.weapon = SPECS[this.slot].name;
+    v.weapon = this.slot === 2 ? loadoutLabel(this.eagle) : this.spec(this.slot).name;
     v.mag = a.mag;
     v.size = this.spec().size;
     v.reserve = a.reserve;

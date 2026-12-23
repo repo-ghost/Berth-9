@@ -60,6 +60,7 @@ const ring = (t: number, t0: number, modes: Mode[]) => {
 export type Sound =
   | "rifle"
   | "pistol"
+  | "eagle"
   | "enemy"
   | "enemyShotgun"
   | "enemyLong"
@@ -284,6 +285,8 @@ export class Audio {
     };
     set("rifle", 4, () => this.shot({ crack: 1, body: 1, f0: 190, f1: 46, drop: 0.022, tail: 0.8, mech: 0.7, bright: 1, drive: 1.5, sec: 0.62 }));
     set("pistol", 3, () => this.shot({ crack: 1.25, body: 0.72, f0: 250, f1: 72, drop: 0.016, tail: 0.6, mech: 0.9, bright: 1.25, drive: 1.35, sec: 0.5 }));
+    // .50 AE: heavier than the pistol, deeper body, longer crack
+    set("eagle", 3, () => this.shot({ crack: 1.5, body: 0.9, f0: 210, f1: 55, drop: 0.02, tail: 0.85, mech: 1.0, bright: 1.15, drive: 1.6, sec: 0.58 }));
     set("enemy", 4, () => this.shot({ crack: 0.8, body: 1.1, f0: 160, f1: 52, drop: 0.026, tail: 1.3, mech: 0.1, bright: 0.72, drive: 1.6, sec: 0.8 }));
     set("enemyShotgun", 2, () => this.shot({ crack: 0.7, body: 1.7, f0: 130, f1: 38, drop: 0.035, tail: 1.5, mech: 0.1, bright: 0.6, drive: 1.9, sec: 0.95 }));
     set("enemyLong", 2, () => this.shot({ crack: 1.5, body: 1.4, f0: 170, f1: 40, drop: 0.03, tail: 2, mech: 0, bright: 0.85, drive: 1.9, sec: 1.3 }));
