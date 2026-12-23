@@ -70,17 +70,38 @@ export const GUNSMITH: Record<WeaponId, Attachment[]> = {
   eagle: [
     { id:"comp-eagle", name:"Compensator", category:"muzzle", mods:{recoil:9,accuracy:2,handling:-1}, visual:"compensator" },
     { id:"brake-eagle", name:"Muzzle Brake", category:"muzzle", mods:{recoil:7,accuracy:1}, visual:"brake" },
+    { id:"flash-eagle", name:"Flash Guard", category:"muzzle", mods:{range:2,handling:-1}, visual:"flash" },
     { id:"mono-eagle", name:"Monolithic Suppressor", category:"muzzle", mods:{range:8,recoil:2,mobility:-5,handling:-4}, visual:"suppressor" },
-    { id:"extended-eagle", name:'13.9" Extended', category:"barrel", mods:{range:8,accuracy:3,mobility:-3}, visual:"long-barrel" },
-    { id:"hand-cannon", name:"Hand Cannon Long Barrel", category:"barrel", mods:{range:13,accuracy:5,recoil:3,mobility:-7,handling:-4}, visual:"long-barrel" },
-    { id:"tac-laser-eagle", name:"Tac Laser", category:"laser", mods:{accuracy:5,handling:4,mobility:-1}, visual:"laser" },
+    { id:"light-suppressor-eagle", name:"Lightweight Suppressor", category:"muzzle", mods:{mobility:2,range:-2}, visual:"suppressor" },
+    { id:"tac-suppressor-eagle", name:"Tactical Suppressor", category:"muzzle", mods:{range:4,mobility:-2,handling:-2}, visual:"suppressor" },
+    { id:"oil-can-eagle", name:"Oil Can Suppressor", category:"muzzle", mods:{range:3,mobility:-7,handling:-5}, visual:"suppressor" },
+    { id:"extended-eagle", name:'FORGE TAC Extended', category:"barrel", mods:{range:8,accuracy:3,mobility:-3}, visual:"long-barrel" },
+    { id:"enforcer-eagle", name:'FORGE TAC Enforcer', category:"barrel", mods:{range:10,accuracy:5,recoil:2,mobility:-5,handling:-3}, visual:"long-barrel" },
+    { id:"hand-cannon", name:"Long Ported Barrel", category:"barrel", mods:{range:13,accuracy:5,recoil:3,mobility:-7,handling:-4}, visual:"long-barrel" },
+    { id:"1mw-eagle", name:"1mW Laser", category:"laser", mods:{accuracy:3,handling:2}, visual:"laser" },
     { id:"5mw-eagle", name:"5mW Laser", category:"laser", mods:{accuracy:3,mobility:3,handling:2}, visual:"laser" },
+    { id:"tac-laser-eagle", name:"Tac Laser", category:"laser", mods:{accuracy:5,handling:4,mobility:-1}, visual:"laser" },
+    { id:"granulated-eagle", name:"Granulated Grip Tape", category:"rearGrip", mods:{accuracy:5,recoil:2,handling:-2}, visual:"grip" },
     { id:"stippled-eagle", name:"Stippled Grip Tape", category:"rearGrip", mods:{mobility:4,handling:5,recoil:-2}, visual:"grip" },
     { id:"rubber-eagle", name:"Rubberized Grip Tape", category:"rearGrip", mods:{recoil:7,accuracy:2,mobility:-2}, visual:"grip" },
-    { id:"mag10-eagle", name:"10 Rd Mag", category:"ammunition", mods:{mag:3,mobility:-1}, visual:"extended-mag" },
+    { id:"mag10-eagle", name:"10-Round Magazine", category:"ammunition", mods:{mag:3,mobility:-1}, visual:"extended-mag" },
+    { id:"mag13-eagle", name:"13-Round Magazine", category:"ammunition", mods:{mag:6,mobility:-3,handling:-2}, visual:"extended-mag" },
     { id:"light-trigger-eagle", name:"Lightweight Trigger", category:"trigger", mods:{rate:0.88,recoil:-2,accuracy:-2} },
-    { id:"gi-mini-eagle", name:"G.I. Mini Reflex", category:"optic", mods:{accuracy:5,handling:2,aimed:-0.02}, visual:"dot" },
-    { id:"flip-iron-eagle", name:"Flip-up Iron Sights", category:"optic", mods:{accuracy:2,handling:3}, visual:"irons" },
+    { id:"match-trigger-eagle", name:"Match Grade Trigger", category:"trigger", mods:{rate:0.82,accuracy:3,handling:2} },
+    { id:"heavy-trigger-eagle", name:"Heavy Duty Trigger", category:"trigger", mods:{rate:1.08,accuracy:2,recoil:2} },
+    { id:"apx5-eagle", name:"APX5 Holographic Sight", category:"optic", mods:{accuracy:5,handling:-2}, visual:"holo" },
+    { id:"aim-op-eagle", name:"Aim-Op Reflex Sight", category:"optic", mods:{accuracy:5,handling:-1}, visual:"holo" },
+    { id:"corp-holo-eagle", name:"Corp Combat Holo Sight", category:"optic", mods:{accuracy:7,handling:-2}, visual:"holo" },
+    { id:"cronen-c480-eagle", name:"Cronen C480 Pro Optic", category:"optic", mods:{accuracy:12,range:8,mobility:-6,handling:-6,fov:-7}, visual:"scope" },
+    { id:"cronen-lp945-eagle", name:"Cronen LP945 Mini Reflex", category:"optic", mods:{accuracy:4,handling:2}, visual:"dot" },
+    { id:"gi-mini-eagle", name:"G.I. Mini Reflex", category:"optic", mods:{accuracy:5,handling:2}, visual:"dot" },
+    { id:"monocle-eagle", name:"Monocle Reflex Sight", category:"optic", mods:{accuracy:5,handling:1}, visual:"dot" },
+    { id:"operator-eagle", name:"Operator Reflex Sight", category:"optic", mods:{accuracy:6,handling:-1}, visual:"dot" },
+    { id:"scout-combat-eagle", name:"Scout Combat Optic", category:"optic", mods:{accuracy:10,range:6,mobility:-5,handling:-4,fov:-5}, visual:"scope" },
+    { id:"solozero-mini-eagle", name:"Solozero Optics Mini Reflex", category:"optic", mods:{accuracy:5,handling:2}, visual:"dot" },
+    { id:"vlk25-eagle", name:"VLK 2.5x Optic", category:"optic", mods:{accuracy:11,range:7,mobility:-5,handling:-5,fov:-6}, visual:"scope" },
+    { id:"viper-eagle", name:"Viper Reflex Sight", category:"optic", mods:{accuracy:6,handling:-1}, visual:"holo" },
+    { id:"flip-iron-eagle", name:"Flip-Up Iron Sights", category:"optic", mods:{accuracy:2,handling:3}, visual:"irons" },
   ],
 };
 
@@ -150,6 +171,7 @@ export function visualsFor(gun: WeaponId, build: GunBuild): GunExtras {
     magazine: attachmentFor(gun,build,"ammunition")?.id,
     grip: attachmentFor(gun,build,"rearGrip")?.id,
     muzzle: muzzle?.visual, muzzleId: muzzle?.id,
+    triggerId: attachmentFor(gun,build,"trigger")?.id,
   };
 }
 export function movementMultiplier(gun: WeaponId, build: GunBuild) {
@@ -181,17 +203,19 @@ export function legacyPistol(build: GunBuild): PistolLoadout {
 }
 export function legacyEagle(build: GunBuild): EagleLoadout {
   const out: EagleLoadout = { ...BASE_EAGLE };
-  const optic = attachmentFor("eagle",build,"optic")?.visual;
+  const optic = attachmentFor("eagle",build,"optic");
   const muzzle = attachmentFor("eagle",build,"muzzle")?.visual;
   const barrel = attachmentFor("eagle",build,"barrel")?.visual;
   const ammo = attachmentFor("eagle",build,"ammunition")?.id;
-  const grip = attachmentFor("eagle",build,"rearGrip")?.visual;
-  if (optic === "dot") out.optic = "micro";
-  if (optic === "irons") out.optic = "none";
+  const grip = attachmentFor("eagle",build,"rearGrip");
+  if (optic?.visual === "dot") out.optic = optic.id === "gi-mini-eagle" || optic.id === "cronen-lp945-eagle" || optic.id === "solozero-mini-eagle" ? "micro" : "dot";
+  else if (optic?.visual === "holo") out.optic = "holo";
+  else if (optic?.visual === "scope") out.optic = optic.id === "vlk25-eagle" || optic.id === "scout-combat-eagle" ? "long" : "scope";
+  else if (optic?.visual === "irons") out.optic = "none";
   if (muzzle === "suppressor") out.barrel = "suppressor";
-  else if (muzzle === "compensator" || muzzle === "brake") out.barrel = "muzzle";
+  else if (muzzle === "compensator" || muzzle === "brake" || muzzle === "flash") out.barrel = "muzzle";
   else if (barrel === "long-barrel") out.barrel = "long";
-  if (ammo) out.mag = "l";
-  if (grip) out.grip = "rubber";
+  if (ammo) out.mag = ammo === "mag13-eagle" ? "extended" : "l";
+  if (grip) out.grip = grip.id === "rubber-eagle" ? "rubber" : "serrated";
   return out;
 }

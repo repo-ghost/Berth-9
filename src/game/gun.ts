@@ -84,7 +84,7 @@ class Kit {
   }
 }
 
-export interface GunExtras { barrel?: string; barrelId?: string; stock?: string; laser?: boolean; laserId?: string; underbarrel?: string; underbarrelId?: string; optic?: string; opticId?: string; magazine?: string; grip?: string; muzzle?: string; muzzleId?: string; }
+export interface GunExtras { barrel?: string; barrelId?: string; stock?: string; laser?: boolean; laserId?: string; underbarrel?: string; underbarrelId?: string; optic?: string; opticId?: string; magazine?: string; grip?: string; muzzle?: string; muzzleId?: string; triggerId?: string; }
 
 export interface Weapon {
   root: THREE.Group;
@@ -585,33 +585,60 @@ export function buildPistol(loadout: PistolLoadout = BASE_PISTOL, extras: GunExt
  */
 export function buildEagle(loadout: import("./eagle").EagleLoadout, extras: GunExtras = {}): Weapon {
   const mats = banks();
-  const muzzleF = extras.muzzleId === "mono-eagle" ? 178 : extras.barrelId === "hand-cannon" ? 170 : extras.barrelId === "extended-eagle" ? 146 : loadout.barrel === "long" ? 144 : loadout.barrel === "threaded" ? 128 : loadout.barrel === "muzzle" ? 126 : loadout.barrel === "suppressor" ? 158 : 108;
+  const barrelId = extras.barrelId ?? "";
+  const muzzleId = extras.muzzleId ?? "";
+  const barrelEnd = barrelId === "hand-cannon" ? 170
+    : barrelId === "enforcer-eagle" || barrelId === "extended-eagle" ? 146
+    : loadout.barrel === "long" ? 144
+    : loadout.barrel === "threaded" ? 128
+    : 108;
+  const muzzleKind = extras.muzzle ?? (loadout.barrel === "suppressor" ? "suppressor" : loadout.barrel === "muzzle" ? "brake" : "");
+  const suppressorLength = muzzleId === "oil-can-eagle" ? 86 : muzzleId === "mono-eagle" ? 72 : muzzleId === "tac-suppressor-eagle" ? 62 : 54;
+  const muzzleF = muzzleKind === "suppressor" ? barrelEnd + suppressorLength
+    : muzzleKind === "brake" || muzzleKind === "compensator" ? barrelEnd + 19
+    : muzzleKind === "flash" ? barrelEnd + 8
+    : barrelEnd;
   const chrome = 0xc9c6bd, bright = 0xe0ded7, dark = 0x202225, black = 0x090a0b;
   const frame = new Kit(mats);
-  // Alloy frame/dust cover with a rounded, tapered nose and the open trigger guard.
-  frame.pr("poly", [[-84,-10],[96,-10],[98,-17],[89,-23],[42,-26],[31,-31],[-31,-31],[-59,-25],[-84,-17]], 13, 2, TAN);
-  frame.pr("poly", [[-12,-25],[-9,-52],[-5,-57],[23,-57],[32,-51],[35,-23]], 6.5, 1.8, TAN, 0, [
+  const frameColor = 0x29282a;
+  // Dark forged frame and squared dust cover, matching the .50 GS silhouette.
+  frame.pr("alloy", [[-84,-10],[96,-10],[98,-17],[89,-23],[42,-26],[31,-31],[-31,-31],[-59,-25],[-84,-17]], 13, 2, frameColor);
+  frame.pr("alloy", [[-12,-25],[-9,-52],[-5,-57],[23,-57],[32,-51],[35,-23]], 6.5, 1.8, frameColor, 0, [
     [[-6,-28],[-4,-47],[-1,-51],[19,-52],[26,-47],[28,-29]]
   ]);
-  // Grip with sculpted backstrap, side panels, and texture that changes per grip.
-  const gripType = extras.grip?.includes("stippled") ? "serrated" : extras.grip?.includes("rubber") ? "rubber" : loadout.grip;
-  const gripCol = gripType === "rubber" ? 0x292b2d : gripType === "serrated" ? 0x393632 : gripType === "palm" ? 0x625541 : 0x514637;
+
+  // The grip is a black, pebbled panel over a shaped backstrap, not a tan block.
+  const gripId = extras.grip ?? "";
+  const gripType = gripId.includes("granulated") ? "granulated" : gripId.includes("stippled") ? "stippled" : gripId.includes("rubber") ? "rubber" : loadout.grip;
   const gripHalf = loadout.grip === "palm" ? 16.2 : 14.5;
-  frame.pr("poly", [[-14,-26],[-63,-22],[-77,-34],[-72,-58],[-89,-116],[-87,-126],[-43,-131],[-34,-124],[-27,-77],[-17,-44]], gripHalf, 5, gripCol);
-  for (const x of [-gripHalf - 0.8, gripHalf + 0.8]) {
-    frame.bx("poly", 31, 74, 1.8, x, -83, -53, gripType === "rubber" ? 0x242321 : gripType === "serrated" ? 0x332f2a : 0x685944, 2.2, 0, 0, -0.12);
-    if (gripType === "serrated" || gripType === "rubber") {
-      for (let i=0;i<7;i++) frame.bx("poly", 27, 1.8, 2.3, x, -51-i*9, -54-i*2.1, 0x242321, 0.7, 0, 0, -0.1);
-    } else if (loadout.grip === "palm") {
-      frame.bx("poly", 20, 58, 2.5, x, -84, -54, 0x78664d, 5, 0, 0, -0.12);
-      for (let i=0;i<5;i++) frame.bx("poly", 20, 1.4, 2.8, x*1.02, -57-i*10, -58-i*1.8, 0x3e362d, 0.6, 0, 0, -0.1);
+  frame.pr("poly", [[-14,-26],[-63,-22],[-77,-34],[-72,-58],[-89,-116],[-87,-126],[-43,-131],[-34,-124],[-27,-77],[-17,-44]], gripHalf, 4.5, 0x111315);
+  const panel: V2[] = [[-29,-39],[-55,-39],[-67,-49],[-78,-102],[-70,-113],[-46,-119],[-37,-108],[-30,-70]];
+  for (const side of [-1,1]) {
+    const sideX = side * gripHalf;
+    const panelColor = gripType === "rubber" ? 0x18191a : gripType === "palm" ? 0x252321 : 0x151617;
+    frame.pr("poly", panel, 0.75, 1.2, panelColor, sideX);
+    const rows = gripType === "granulated" ? 9 : 8;
+    const cols = gripType === "stippled" ? 8 : 7;
+    for (let row=0; row<rows; row++) {
+      for (let col=0; col<cols; col++) {
+        const u = -46 - row * (gripType === "granulated" ? 7.1 : 7.8);
+        const f = -43 - row * 4.7 + (col - (cols-1)/2) * 3.4;
+        const textureColor = gripType === "rubber" ? 0x303133 : gripType === "granulated" ? 0x343333 : 0x292a2b;
+        frame.bx("poly", 1.15, 1.35, 0.75, side * (gripHalf + 0.72), u, f, textureColor, 0.45);
+      }
+    }
+    // Round grip medallion and border on both panels.
+    frame.la("steel", [[0,-0.9],[5.8,-0.9],[6.2,-0.4],[6.2,0.4],[5.8,0.9],[0,0.9]], 0x38383a, side * (gripHalf + 0.9), -87, -59, 24, 0, Math.PI/2);
+    frame.la("poly", [[0,-0.55],[4.7,-0.55],[5,0],[4.7,0.55],[0,0.55]], 0x191a1b, side * (gripHalf + 1.05), -87, -59, 24, 0, Math.PI/2);
+    if (gripType === "palm") {
+      for (let i=0;i<5;i++) frame.bx("poly", 22, 1.3, 1.2, side * (gripHalf + 0.85), -53-i*10, -56-i*1.8, 0x45403a, 0.6, 0, 0, -0.1);
     }
   }
-  // Dust-cover rails, frame flats, and a serrated front strap.
-  frame.bx("alloy", 19, 3.2, 56, 0, -18, 61, 0x55565a, 1.1);
-  frame.bx("alloy", 2.5, 4, 44, 0, -14, 72, 0x737478, 0.8);
-  for (const f of [43,50,57,64,71]) frame.bx("poly", 25.5, 2.1, 2.2, 0, -20.5, f, 0x343434, 0.7, -0.08);
-  // Pins and takedown details.
+
+  // Dust-cover rail, front-strap serrations, controls, and takedown pins.
+  frame.bx("alloy", 19, 3.2, 56, 0, -18, 61, 0x3b3b3e, 1.1);
+  frame.bx("alloy", 2.5, 4, 44, 0, -14, 72, 0x66666a, 0.8);
+  for (const f of [43,50,57,64,71]) frame.bx("poly", 25.5, 2.1, 2.2, 0, -20.5, f, 0x292a2c, 0.7, -0.08);
   frame.pin("steel",2.4,13.4,8,-14,0x77787a);
   frame.pin("steel",2.2,13.4,-49,-14,0x77787a);
   frame.pin("steel",1.8,13.4,27,-14,0x626468);
@@ -620,18 +647,28 @@ export function buildEagle(loadout: import("./eagle").EagleLoadout, extras: GunE
     frame.bx("steel", 7, 1.8, 11, x, -12, -28, 0x44464a, 0.8);
     frame.bx("alloy", 13, 3.2, 6, x*1.07, -8, -33, 0x5a5b5d, 1.1, 0, 0, -0.18);
     frame.bx("steel", 6, 2.8, 15, x, -17, -5, 0x7a7a78, 1.1);
+    frame.la("steel", [[0,-0.55],[1.2,-0.55],[1.5,-0.25],[1.5,0.25],[1.2,0.55],[0,0.55]], 0xb52f29, x*1.02, 8, -45, 18, 0, Math.PI/2);
   }
   const root = new THREE.Group();
   root.add(frame.done());
   let laser: THREE.Object3D | null = null;
   if (extras.laser) {
     const tacLaser = extras.laserId === "tac-laser-eagle";
+    const fiveMw = extras.laserId === "5mw-eagle";
+    const length = tacLaser ? 34 : fiveMw ? 27 : 21;
+    const width = tacLaser ? 22 : fiveMw ? 18 : 14;
+    const height = tacLaser ? 12 : fiveMw ? 10 : 8;
     const module = new Kit(mats);
-    module.bx("alloy", tacLaser ? 22 : 16, tacLaser ? 12 : 9, tacLaser ? 31 : 22, 0, -32, 48, 0x272a2d, 1.5);
-    module.bx("steel", tacLaser ? 16 : 12, 6, tacLaser ? 11 : 8, 0, -35, 62, 0x414448, 0.8);
-    if (tacLaser) module.bx("poly", 7, 2, 8, 7, -29, 48, 0xa08a26, 0.5);
+    module.bx("alloy", width, height, length, 0, -32, 48, 0x202225, 1.5);
+    module.bx("steel", width-5, height-3, 6, 0, -32, 48+length/2-2, 0x3d4144, 0.8);
+    module.la("steel", [[0,0],[3.4,0],[3.8,1.2],[3.8,4],[3.2,5],[0,5]], fiveMw ? 0xc9362c : 0x262a2d, 0, -32, 48+length/2, 16);
+    if (tacLaser) {
+      module.bx("poly", 8, 2, 9, 6, -26, 47, 0xa08a26, 0.5);
+      module.bx("steel", 2, 7, 7, -width/2+1, -32, 47, 0x55585a, 0.6);
+    }
+    if (fiveMw) for (let i=0;i<3;i++) module.bx("poly", 2, 4, 1.4, -width/2+2, -29-i*2.6, 43, 0x4b4e50, 0.4);
     root.add(module.done());
-    laser = mark(0, -34, tacLaser ? 66 : 64);
+    laser = mark(0, -34, tacLaser ? 68 : fiveMw ? 66 : 63);
     root.add(laser);
   }
   if (extras.optic === "irons") {
@@ -647,6 +684,13 @@ export function buildEagle(loadout: import("./eagle").EagleLoadout, extras: GunE
   const slideProfile: V2[] = [[-96,-8],[-96,8],[-91,14],[-85,17],[81,17],[93,12],[98,7],[98,-8]];
   const portHole: V2[] = [[31,5],[35,11],[59,11],[64,7],[61,3],[36,3]];
   slide.pr("steel", slideProfile, 14.1, 3.2, chrome, 0, [portHole]);
+  // Long sculpted upper slide channel and lower guide flats, kept clear of the ejection port.
+  const upperChannel: V2[] = [[-82,5],[-76,11],[-69,14],[19,14],[28,10],[24,6],[-73,6]];
+  const lowerGuide: V2[] = [[-81,-4],[-74,-8],[24,-8],[47,-6],[55,-3],[45,-1],[-76,-1]];
+  for (const side of [-1,1]) {
+    slide.pr("alloy", upperChannel, 0.38, 0.8, 0x4f4d4b, side*14.05);
+    slide.pr("steel", lowerGuide, 0.32, 0.6, 0x3f4042, side*14.05);
+  }
   // Chamfered slide top and longitudinal rib, interrupted for optics.
   slide.bx("steel", 20, 2, 142, 0, 17.8, -2, bright, 0.8);
   for (let i=0;i<11;i++) slide.bx("steel", 1.3, 2.5, 110, -8.8+i*1.76, 19.7, -2, 0x878782, 0.4);
@@ -677,84 +721,139 @@ export function buildEagle(loadout: import("./eagle").EagleLoadout, extras: GunE
   slide.bx("steel", 13, 2.5, 6, -9, 16, -91, 0x5c5e60, 1);
   slide.bx("alloy", 22, 5, 14, 0, 0, -98, 0x77736b, 2, 0.15);
 
-  if (loadout.barrel === "long") {
-    slide.rod("steel", 8.8, 101, muzzleF, 0x73757a, 0, 2, 32);
-    slide.bx("steel", 19, 16, 2.8, 0, 2, muzzleF-1, 0x333538, 1);
-    if (extras.barrelId === "hand-cannon") for (const f of [116,150,162]) slide.rod("steel", 9.5, f, f+2.2, 0x55585c, 0, 2, 30, 0.12);
-  } else if (loadout.barrel === "threaded") {
-    for (const f of [110,115,120,125]) slide.rod("steel", 8.3, f, f+2.2, 0x34363a, 0, 2, 28, 0);
-  } else if (loadout.barrel === "muzzle") {
-    const brake = extras.muzzleId === "brake-eagle";
-    slide.bx("steel", brake ? 20 : 23, brake ? 17 : 21, brake ? 24 : 30, 0, 2, 112, dark, 2);
-    slide.bx("steel", brake ? 22 : 25, 20, 3, 0, 2, brake ? 124 : 129, 0x4a4b4d, 0.8);
-    if (brake) {
-      for (const x of [-10,10]) slide.bx("steel", 2.8, 7, 9, x, 2, 116, black, 0.9, 0.15);
-    } else {
-      for (const x of [-10,10]) for (const u of [-5,0,5]) slide.bx("steel", 2.4, 4, 12, x, u+2, 112, black, 0.9, 0.15);
+  // Exposed barrel and the model-specific FORGE TAC shrouds.
+  if (barrelEnd > 108 && loadout.barrel !== "threaded") {
+    slide.rod("steel", 8.8, 101, barrelEnd, 0x73757a, 0, 2, 32);
+    const enforcer = barrelId === "enforcer-eagle";
+    slide.la("steel", enforcer
+      ? [[9,100],[11.8,103],[13.2,108],[13.2,barrelEnd-8],[11.5,barrelEnd-2],[0,barrelEnd]]
+      : [[8.8,100],[10.2,103],[10.2,barrelEnd-4],[8.8,barrelEnd],[0,barrelEnd]],
+      enforcer ? 0x424346 : 0x626267, 0, 2, 0, 32);
+    if (enforcer) {
+      // FORGE TAC Enforcer: three angled top ports and four long side windows.
+      for (let i=0;i<3;i++) slide.bx("steel", 2.6, 8, 3.2, -7+i*7, 13.8, 110+i*9, black, 0.6, 0, 0, -0.28);
+      for (const x of [-13.25,13.25]) for (let i=0;i<4;i++)
+        slide.bx("steel", 1.2, 4.4, 13, x, 2.2, 109+i*8, 0x151719, 1.2, 0, 0, -0.06);
+      for (const x of [-13.5,13.5]) slide.bx("steel", 1, 6, 2, x, 2, 105, 0x8f8e8a, 0.4);
+    } else if (barrelId === "hand-cannon") {
+      // Aggressive ported long barrel with deep angular cuts.
+      for (const x of [-9.4,9.4]) for (let i=0;i<3;i++)
+        slide.bx("steel", 1, 6, 9, x, 8.5, 116+i*14, black, 0.8, 0, 0, -0.34);
     }
-  } else if (loadout.barrel === "suppressor") {
-    // Oversized .50-caliber sound moderator with stepped tube, collar and recessed bore.
-    const canEnd = extras.muzzleId === "mono-eagle" ? 178 : 160;
-    const canStart = canEnd - 58;
-    slide.la("steel", [[7.4,103],[11.5,105],[12.8,canStart],[12.8,canEnd-9],[11.8,canEnd-4],[10.2,canEnd],[0,canEnd]], 0x272a2d, 0, 2, 0, 32);
-    for (const f of [canStart+2,canStart+5,canEnd-15,canEnd-11]) slide.rod("steel", 13.1, f, f+1.2, 0x4a4c4f, 0, 2, 32, 0.15);
-    slide.la("steel", [[0,canEnd-1],[9.5,canEnd-1],[9.5,canEnd],[0,canEnd]], 0x111315, 0, 2, 0, 32);
-    for (let i=0;i<12;i++) slide.bx("steel", 0.9, 2, 27, -7+i*1.27, 15, 128, 0x3b3e41, 0.35);
+  } else if (loadout.barrel === "threaded") {
+    slide.rod("steel", 8.3, 101, barrelEnd, 0x73757a, 0, 2, 32);
+    for (const f of [barrelEnd-15,barrelEnd-11,barrelEnd-7,barrelEnd-3]) slide.rod("steel", 8.8, f, f+1.7, 0x34363a, 0, 2, 28, 0);
   }
 
-  // Compact open reflex sight: slim foot and four narrow supports keep the Eagle silhouette clear.
+  if (muzzleKind === "suppressor") {
+    const canStart = barrelEnd - 4;
+    const canEnd = muzzleF;
+    if (muzzleId === "oil-can-eagle") {
+      // Original painted oil-can suppressor inspired by the distressed reference finish.
+      slide.la("poly", [[10.5,canStart],[15.5,canStart+3],[17.2,canStart+8],[17.2,canEnd-11],[15.8,canEnd-4],[12.5,canEnd],[0,canEnd]], 0x943d29, 0, 2, 0, 32);
+      for (const f of [canStart+5,canStart+9]) slide.rod("steel", 17.5, f, f+1.6, 0x512e27, 0, 2, 32, 0.2);
+      slide.la("poly", [[0,canEnd-3],[12.7,canEnd-3],[13.2,canEnd-1],[0,canEnd-1]], 0x101112, 0, 2, 0, 32);
+      slide.bx("poly", 1.2, 4, 34, 0, 18.7, canStart+35, 0x4b2721, 0.5);
+    } else {
+      const radius = muzzleId === "mono-eagle" ? 13.3 : muzzleId === "tac-suppressor-eagle" ? 12.4 : 11.5;
+      const bodyColor = muzzleId === "mono-eagle" ? 0x272a2d : 0x303236;
+      slide.la("steel", [[8.2,canStart],[radius-1.2,canStart+2],[radius,canStart+7],[radius,canEnd-8],[radius-1.4,canEnd-3],[radius-3,canEnd],[0,canEnd]], bodyColor, 0, 2, 0, 32);
+      for (const f of [canStart+3,canStart+6,canEnd-15,canEnd-11]) slide.rod("steel", radius+0.4, f, f+1.3, 0x55575a, 0, 2, 32, 0.15);
+      slide.la("steel", [[0,canEnd-1],[radius-2,canEnd-1],[radius-2,canEnd],[0,canEnd]], black, 0, 2, 0, 32);
+      if (muzzleId === "mono-eagle") for (let i=0;i<12;i++)
+        slide.bx("steel", 0.9, 2, canEnd-canStart-12, -7+i*1.27, 15, (canStart+canEnd)/2, 0x3b3e41, 0.35);
+    }
+  } else if (muzzleKind === "brake" || muzzleKind === "compensator") {
+    const comp = muzzleKind === "compensator";
+    const f = barrelEnd + 9;
+    slide.bx("steel", comp ? 24 : 22, comp ? 20 : 18, 18, 0, 2, f, dark, 1.8);
+    slide.bx("steel", comp ? 25 : 23, comp ? 21 : 19, 3, 0, 2, f+9.2, 0x4a4b4d, 0.7);
+    for (const x of [-11,11]) for (const u of (comp ? [-3,4] : [-1,5]))
+      slide.bx("steel", 2.8, 4.2, 7, x, u+2, f-2, black, 0.8, 0, 0.12);
+  } else if (muzzleKind === "flash") {
+    const f = barrelEnd + 4;
+    slide.la("steel", [[8.4,f-2],[10.6,f],[10.6,muzzleF-2],[9.5,muzzleF],[0,muzzleF]], 0x303236, 0, 2, 0, 28);
+    for (const x of [-7.5,7.5]) slide.bx("steel", 2, 10, 12, x, 2, f+4, black, 0.5);
+    slide.bx("steel", 19, 1.8, 2, 0, 2, muzzleF-1, 0x55575a, 0.5);
+  }
+
+  // MW-style optic silhouettes are represented with separate procedural mounts and housings.
+  const opticId = extras.opticId ?? "";
   const reflex = loadout.optic === "dot" || loadout.optic === "micro" || loadout.optic === "holo";
-  const reflexW = loadout.optic === "micro" ? 22 : loadout.optic === "holo" ? 28 : 25;
-  const reflexH = loadout.optic === "holo" ? 14 : 12;
+  const enclosed = ["apx5-eagle", "aim-op-eagle", "corp-holo-eagle", "viper-eagle"].includes(opticId);
+  const micro = ["cronen-lp945-eagle", "gi-mini-eagle", "solozero-mini-eagle"].includes(opticId) || loadout.optic === "micro";
+  const opticW = micro ? 20 : opticId === "aim-op-eagle" || opticId === "viper-eagle" ? 34 : opticId === "corp-holo-eagle" ? 32 : opticId === "apx5-eagle" ? 29 : 25;
+  const opticH = opticId === "aim-op-eagle" || opticId === "viper-eagle" ? 21 : opticId === "apx5-eagle" || opticId === "corp-holo-eagle" ? 18 : micro ? 10 : 12;
+  const opticF = 8;
+  const opticCenter = 31.5;
+  const scopeScale = opticId === "cronen-c480-eagle" ? 1.16 : opticId === "scout-combat-eagle" ? 1.08 : opticId === "vlk25-eagle" ? 1.12 : 1;
   if (reflex) {
-    slide.bx("alloy", reflexW+5, 2.6, 26, 0, 19.7, 7, 0x3d3f43, 0.9);
-    for (const x of [-reflexW/2, reflexW/2]) slide.bx("steel", 1.7, reflexH, 2, x, 31, 7, 0x34373a, 0.6);
-    for (const f of [-5.5, 19.5]) {
-      slide.bx("steel", reflexW+1, 1.7, 2, 0, 31+reflexH/2, f, 0x3b3e41, 0.5);
-      slide.bx("steel", reflexW+1, 1.7, 2, 0, 31-reflexH/2, f, 0x3b3e41, 0.5);
+    const depth = enclosed ? 24 : 18;
+    slide.bx("alloy", opticW+8, 3.2, depth+7, 0, 19.7, opticF, 0x303236, 1.1);
+    // Open reflexes use four posts; enclosed holos get broader rails without filling the window.
+    for (const x of [-opticW/2,opticW/2])
+      slide.bx("steel", enclosed ? 2.8 : 1.8, opticH, 3, x, opticCenter, opticF, 0x292c30, 0.7);
+    for (const f of [opticF-depth/2,opticF+depth/2]) {
+      slide.bx("steel", opticW+1, enclosed ? 2.2 : 1.7, 2.2, 0, opticCenter+opticH/2, f, 0x3b3e42, 0.7);
+      slide.bx("steel", opticW+1, enclosed ? 2.2 : 1.7, 2.2, 0, opticCenter-opticH/2, f, 0x3b3e42, 0.7);
     }
-    slide.bx("steel", 7, 3.2, 6, 0, 39, 7, 0x414347, 0.7);
+    if (enclosed) {
+      slide.bx("alloy", opticW+4, 2.5, depth+2, 0, opticCenter+opticH/2+1.2, opticF, 0x292c30, 1);
+      slide.bx("alloy", opticW+4, 2.1, depth+2, 0, opticCenter-opticH/2-1, opticF, 0x292c30, 0.9);
+      slide.bx("steel", 4, opticH+2, 3, -opticW/2-1, opticCenter, opticF, 0x34373a, 0.8);
+      if (opticId === "aim-op-eagle" || opticId === "viper-eagle") {
+        slide.bx("alloy", 7, 8, 9, opticW/2+3, opticCenter, opticF, 0x34373a, 1.1);
+        slide.la("steel", [[0,-1],[3.3,-1],[3.7,0],[3.7,1],[0,1]], 0x77716a, opticW/2+3, opticCenter, opticF, 20, 0, Math.PI/2);
+      } else {
+        slide.bx("steel", 6, 2, 5, opticW/2+1, opticCenter+opticH/2+1.2, opticF, 0x55575a, 0.6);
+      }
+    } else {
+      slide.bx("steel", 7, 3.2, 6, 0, opticCenter+opticH/2+3, opticF, 0x414347, 0.7);
+      if (opticId === "monocle-eagle") {
+        slide.la("steel", [[0,-4],[5.4,-4],[6,-2],[6,2],[5.4,4],[0,4]], 0x393b3e, 0, opticCenter, opticF+depth/2, 24);
+      }
+    }
   } else if (loadout.optic === "long" || loadout.optic === "scope") {
-    // A properly round scope: tapered bells, raised tube, front/rear glass, rings and capped turrets.
+    // Tubular combat optics have a generous ocular, slim tube, rings and clear center.
     const magnified = loadout.optic === "scope";
-    const rear = magnified ? -49 : -41, front = magnified ? 49 : 41;
-    const tubeR = magnified ? 9.2 : 8, bellR = magnified ? 16.5 : 14.3;
-    // Thin-walled tube profile stays open at both ends; no solid cylinder caps across the sightline.
-    slide.la("steel", [[tubeR,rear+8],[tubeR,rear+6],[tubeR,front-6],[tubeR,front-8]], 0x34373a, 0, 31.5, 0, 32);
-    slide.la("steel", [[tubeR,rear+10],[tubeR+0.5,rear+5],[tubeR+2,rear+2],[bellR-1,rear],[bellR,rear+4],[bellR-1,rear+7],[tubeR+1,rear+9]], 0x3e4246, 0, 31.5, 0, 32);
-    slide.la("steel", [[tubeR,front-10],[tubeR+0.5,front-5],[tubeR+2,front-2],[bellR-1,front],[bellR,front+5],[bellR-1,front+8],[tubeR+1,front+10]], 0x3e4246, 0, 31.5, 0, 32);
-    // Fine etched reticle sits well inside the tube, not painted over its rear aperture.
-    slide.bx("steel", 22, 1, 1, 0, 31.5, -22, 0xffcc68, 0.1);
-    slide.bx("steel", 1, 22, 1, 0, 31.5, -22, 0xffcc68, 0.1);
-    // Hollow circular mounting rings retain a clear sightline through the scope.
+    const rear = (magnified ? -49 : -41) * scopeScale, front = (magnified ? 49 : 41) * scopeScale;
+    const tubeR = (magnified ? 9.2 : 8) * scopeScale, bellR = (magnified ? 16.5 : 14.3) * scopeScale;
+    slide.la("steel", [[tubeR,rear+8],[tubeR,rear+6],[tubeR,front-6],[tubeR,front-8]], 0x34373a, 0, opticCenter, 0, 32);
+    slide.la("steel", [[tubeR,rear+10],[tubeR+0.5,rear+5],[tubeR+2,rear+2],[bellR-1,rear],[bellR,rear+4],[bellR-1,rear+7],[tubeR+1,rear+9]], 0x3e4246, 0, opticCenter, 0, 32);
+    slide.la("steel", [[tubeR,front-10],[tubeR+0.5,front-5],[tubeR+2,front-2],[bellR-1,front],[bellR,front+5],[bellR-1,front+8],[tubeR+1,front+10]], 0x3e4246, 0, opticCenter, 0, 32);
+    slide.bx("steel", 22, 1, 1, 0, opticCenter, -22*scopeScale, 0xffcc68, 0.1);
+    slide.bx("steel", 1, 22, 1, 0, opticCenter, -22*scopeScale, 0xffcc68, 0.1);
     for (const f of [-27,27]) {
-      slide.la("steel", [[tubeR-0.25,f-2.2],[tubeR+3.4,f-2.2],[tubeR+3.4,f+2.2],[tubeR-0.25,f+2.2],[tubeR-0.25,f-2.2]], 0x55575a, 0, 31.5, 0, 32);
-      slide.bx("alloy", 19, 3.2, 15, 0, 20.2, f, 0x44464a, 1.3);
-      slide.bx("steel", 3.4, 7, 10, 0, 24, f, 0x515357, 1);
+      slide.la("steel", [[tubeR-0.25,f-2.2],[tubeR+3.4,f-2.2],[tubeR+3.4,f+2.2],[tubeR-0.25,f+2.2],[tubeR-0.25,f-2.2]], 0x55575a, 0, opticCenter, 0, 32);
+      slide.bx("alloy", 22, 3.6, 17, 0, 20.2, f, 0x44464a, 1.3);
+      slide.bx("steel", 4, 8, 11, 0, 24, f, 0x515357, 1);
     }
-    // Elevation turret on top and windage drum on the right flank.
     slide.la("steel", [[0,-3],[5.8,-3],[6.4,-1],[6.4,5],[5.5,7],[0,7]], 0x515357, 0, 42, 0, 28, Math.PI/2);
-    slide.la("steel", [[0,-3],[5,-3],[5.6,-1],[5.6,5],[4.8,7],[0,7]], 0x515357, 11, 31.5, 1, 28, 0, Math.PI/2);
+    slide.la("steel", [[0,-3],[5,-3],[5.6,-1],[5.6,5],[4.8,7],[0,7]], 0x515357, 11, opticCenter, 1, 28, 0, Math.PI/2);
     for (let i=0;i<8;i++) slide.bx("steel", 1.2, 2.2, 2.2, -5+i*1.4, 49, 1, 0x77797a, 0.4);
-    slide.bx("steel", 18, 2.2, 7, 0, 18.7, 0, 0x55575a, 0.8);
+    slide.bx("steel", 20, 2.2, 7, 0, 18.7, 0, 0x55575a, 0.8);
+    if (opticId === "cronen-c480-eagle") {
+      slide.bx("alloy", 6, 8, 10, 11, opticCenter+2, -2, 0x333639, 1.2);
+      slide.bx("steel", 4, 3, 5, 11, opticCenter+7, -2, 0x5c5e60, 0.6);
+    }
   }
   const bolt = slide.done();
   if (reflex) {
-    const paneSize = reflexW - 3;
-    const paneHeight = reflexH - 2;
-    const glass = new THREE.Mesh(new THREE.PlaneGeometry(paneSize*MM, paneHeight*MM), new THREE.MeshBasicMaterial({ color: 0x91b9c8, transparent: true, opacity: 0.11, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
-    glass.position.set(0, 31.5*MM, 7*MM);
+    const paneSize = opticW - 3;
+    const paneHeight = opticH - 2;
+    const glass = new THREE.Mesh(new THREE.PlaneGeometry(paneSize*MM, paneHeight*MM), new THREE.MeshBasicMaterial({ color: 0x91b9c8, transparent: true, opacity: 0.055, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+    glass.position.set(0, opticCenter*MM, 7*MM);
     glass.userData.gunOrder = 1;
     bolt.add(glass);
     const ret = new THREE.Mesh(new THREE.PlaneGeometry(paneSize*MM, paneHeight*MM), reticle(new THREE.Color(7,0.35,0.18)));
-    ret.position.set(0, 31.5*MM, 4*MM);
+    ret.position.set(0, opticCenter*MM, 4*MM);
     ret.userData.gunOrder = 2;
     bolt.add(ret);
   }
   if (loadout.optic === "long" || loadout.optic === "scope") {
     const magnified = loadout.optic === "scope";
-    const rear = magnified ? -49 : -41, front = magnified ? 49 : 41;
-    const bellR = magnified ? 12.2 : 10.6;
+    const rear = (magnified ? -49 : -41) * scopeScale, front = (magnified ? 49 : 41) * scopeScale;
+    const bellR = (magnified ? 16.5 : 14.3) * scopeScale;
     const glassMat = new THREE.MeshBasicMaterial({ color: 0x91b9c8, transparent: true, opacity: 0.025, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
     for (const f of [rear+5, front+5]) {
       const glass = new THREE.Mesh(new THREE.CircleGeometry((bellR-1)*MM, 32), glassMat);
@@ -771,7 +870,7 @@ export function buildEagle(loadout: import("./eagle").EagleLoadout, extras: GunE
 
   // Magazine: machined side ribs, witness marks and a loadout-specific flared floorplate.
   const magazine = new Kit(mats);
-  const magEnd = loadout.mag === "extended" ? -178 : loadout.mag === "heavy" ? -158 : loadout.mag === "l" ? -144 : -128;
+  const magEnd = extras.magazine === "mag13-eagle" || loadout.mag === "extended" ? -178 : extras.magazine === "mag10-eagle" || loadout.mag === "l" ? -144 : loadout.mag === "heavy" ? -158 : -128;
   magazine.pr("steel", [[-31,-40],[-62,-37],[-81,magEnd],[-47,magEnd-4]], 10.2, 1.8, 0x34363a);
   magazine.pr("poly", [[-92,magEnd-1],[-91,magEnd-11],[-39,magEnd-15],[-36,magEnd-5]], loadout.mag === "heavy" || loadout.mag === "extended" ? 15 : 13.8, 2, 0x111214);
   for (const x of [-9.7,9.7]) {
@@ -782,8 +881,16 @@ export function buildEagle(loadout: import("./eagle").EagleLoadout, extras: GunE
   const mag = magazine.done();
 
   const triggerKit = new Kit(mats);
-  triggerKit.pr("steel", [[-2,-26],[6,-26],[4,-36],[7,-45],[3,-47],[-1,-41]], 2.8, 0.7, 0x252629);
-  triggerKit.bx("steel", 5, 1.8, 8, 0, -29, 3, 0x737476, 0.8);
+  const matchTrigger = extras.triggerId === "match-trigger-eagle";
+  const heavyTrigger = extras.triggerId === "heavy-trigger-eagle";
+  const lightTrigger = extras.triggerId === "light-trigger-eagle";
+  const triggerProfile: V2[] = heavyTrigger
+    ? [[-2,-26],[6,-26],[4,-34],[8,-43],[5,-48],[0,-43],[-2,-36]]
+    : lightTrigger
+      ? [[-2,-26],[6,-26],[4,-35],[5,-43],[2,-45],[-1,-40]]
+      : [[-2,-26],[6,-26],[4,-36],[7,-45],[3,-47],[-1,-41]];
+  triggerKit.pr("steel", triggerProfile, heavyTrigger ? 3.1 : lightTrigger ? 2.2 : 2.8, 0.7, matchTrigger ? 0xb63935 : 0x252629);
+  triggerKit.bx("steel", 5, 1.8, 8, 0, -29, 3, matchTrigger ? 0x812a27 : 0x737476, 0.8);
   const trigger = triggerKit.done();
   root.add(bolt,mag,trigger);
   const muzzle = mark(0,2,muzzleF), port = mark(14,10,48);
