@@ -280,7 +280,7 @@ function Shade({ children, label }: { children: ReactNode; label: string }) {
   );
 }
 
-export function Pause({ game, onSheet }: { game: Game; onSheet: (s: "settings" | "controls") => void }) {
+export function Pause({ game, onSheet }: { game: Game; onSheet: (s: "settings" | "controls" | "gunsmith") => void }) {
   const { level } = game.shown;
   return (
     <Shade label="Paused">
@@ -294,6 +294,9 @@ export function Pause({ game, onSheet }: { game: Game; onSheet: (s: "settings" |
         </Button>
         <Button game={game} onClick={() => game.retry()}>
           Restart level
+        </Button>
+        <Button game={game} onClick={() => onSheet("gunsmith")}>
+          Loadout · Gunsmith
         </Button>
         <Button game={game} onClick={() => onSheet("settings")}>
           Settings

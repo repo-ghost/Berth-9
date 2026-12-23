@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { buildArms, gripFrame, type Arms } from "./arms";
-import { buildCarbine, buildEagle, buildFrag, buildPistol, enemyGunMaterial, type Weapon } from "./gun";
+import { buildCarbine, buildEagle, buildFrag, buildPistol, enemyGunMaterial, type GunExtras, type Weapon } from "./gun";
 import { BASE_EAGLE, type EagleLoadout } from "./eagle";
 import type { CarbineLoadout, PistolLoadout } from "./gun-loadouts";
 import { clamp, damp, lerp, smooth, Spring, TAU } from "./math";
@@ -448,6 +448,10 @@ export class ViewModel {
     h.group.remove(h.weapon.root);
     h.group.add(next.root);
     h.weapon = next;
+    if (slot === 0) {
+      const reticle = next.root.getObjectByName("reticle") as THREE.Mesh | undefined;
+      if (reticle?.material && !Array.isArray(reticle.material)) this.reticle = reticle.material as THREE.ShaderMaterial;
+    }
     if (this.current === slot) this.show(slot);
     for (const m of next.materials) {
       m.envMap = this.envTex;
@@ -456,9 +460,9 @@ export class ViewModel {
     }
   }
 
-  setCarbine(loadout: CarbineLoadout) { this.rebuild(0, buildCarbine(loadout)); }
-  setPistol(loadout: PistolLoadout) { this.rebuild(1, buildPistol(loadout)); }
-  setEagle(loadout: EagleLoadout) { this.rebuild(2, buildEagle(loadout)); }
+  setCarbine(loadout: CarbineLoadout, extras: GunExtras = {}) { this.rebuild(0, buildCarbine(loadout, extras)); }
+  setPistol(loadout: PistolLoadout, extras: GunExtras = {}) { this.rebuild(1, buildPistol(loadout, extras)); }
+  setEagle(loadout: EagleLoadout, extras: GunExtras = {}) { this.rebuild(2, buildEagle(loadout, extras)); }
 
   reset(i: number) {
     this.stop();

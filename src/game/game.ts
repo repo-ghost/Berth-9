@@ -5,8 +5,9 @@ import { Squad, TRAITS, type Enemy } from "./enemies";
 import { Fx } from "./fx";
 import { at, Batch, lathe, prism } from "./geo";
 import { buildCarbine, buildEagle, buildFrag, buildPistol, enemyGunMaterial } from "./gun";
-import { BASE_CARBINE, BASE_PISTOL, carbineLabel, carbineLoadoutFor, carbineMods, pistolLabel, pistolLoadoutFor, pistolMods, type CarbineLoadout, type GunMods, type PistolLoadout } from "./gun-loadouts";
+import { BASE_CARBINE, BASE_PISTOL, carbineLabel, pistolLabel, type CarbineLoadout, type GunMods, type PistolLoadout } from "./gun-loadouts";
 import { DEFAULT_BINDS, Input } from "./input";
+import { EMPTY_BUILDS, buildMods, legacyCarbine, legacyEagle, legacyPistol, movementMultiplier, scopeInstalled, suppressed as buildSuppressed, visualsFor, type GunBuilds } from "./gunsmith";
 import { levelAt, LEVELS, mixEnv, type EnemyKind, type Env, type Level } from "./levels";
 import { plain, U } from "./materials";
 import { clamp, damp, DEG, lerp, rand, smooth, TAU, wrapAngle } from "./math";
@@ -133,6 +134,10 @@ interface Spec {
   fov: number;
   /** climb and drift per shot, degrees */
   kick: [number, number];
+  /** percentage extension to the range before damage falloff */
+  range?: number;
+  /** multiplier on reload animation duration */
+  reload?: number;
   clips: [ClipName, ClipName];
   sound: Sound;
 }
@@ -290,11 +295,13 @@ export class Game {
   private carbine: CarbineLoadout = BASE_CARBINE;
   private pistol: PistolLoadout = BASE_PISTOL;
   private eagle: EagleLoadout = BASE_EAGLE;
+  private gunBuilds: GunBuilds = { k4: { ...EMPTY_BUILDS.k4 }, p2: { ...EMPTY_BUILDS.p2 }, eagle: { ...EMPTY_BUILDS.eagle } };
+  private buildsSource: GunBuilds | undefined;
   private hasCarbine = true;
   private hasPistol = true;
   private hasEagle = false;
   /** Weapons laid on the ground, retaining their magazine and attachments. */
-  private dropped: { root: THREE.Group; slot: number; loadout: CarbineLoadout | PistolLoadout | EagleLoadout; mag: number; reserve: number }[] = [];
+  private dropped: { root: THREE.Group; slot: number; loadout: CarbineLoadout | PistolLoadout | EagleLoadout; build?: GunBuilds[keyof GunBuilds]; mag: number; reserve: number }[] = [];
 
   private owned(slot: number) {
     return slot === 0 ? this.hasCarbine : slot === 1 ? this.hasPistol : slot === 2 ? this.hasEagle : false;
@@ -479,6 +486,12 @@ export class Game {
     this.set({ error: "The browser took the graphics away from the game. Reload the page to carry on." });
   };
 
+  private syncBuildModels() {
+    this.vm.setCarbine(this.carbine, visualsFor("k4", this.gunBuilds.k4));
+    this.vm.setPistol(this.pistol, visualsFor("p2", this.gunBuilds.p2));
+    this.vm.setEagle(this.eagle, visualsFor("eagle", this.gunBuilds.eagle));
+  }
+
   /** Applies settings that can change on the fly. */
   tune(s: Settings) {
     this.input.sensitivity = s.sensitivity;
@@ -486,6 +499,14 @@ export class Game {
     this.input.adsToggle = s.adsToggle;
     this.input.bind = { ...DEFAULT_BINDS, ...s.keys };
     this.fovBase = s.fov;
+    if (s.gunsmith !== this.buildsSource) {
+      this.buildsSource = s.gunsmith;
+      this.gunBuilds = { k4: { ...(s.gunsmith?.k4 ?? {}) }, p2: { ...(s.gunsmith?.p2 ?? {}) }, eagle: { ...(s.gunsmith?.eagle ?? {}) } };
+      this.carbine = legacyCarbine(this.gunBuilds.k4);
+      this.pistol = legacyPistol(this.gunBuilds.p2);
+      this.eagle = legacyEagle(this.gunBuilds.eagle);
+      if (this.vm) this.syncBuildModels();
+    }
     this.dalton = { off: 0, deuteranopia: 1, protanopia: 2, tritanopia: 3 }[s.colorblind];
     this.audio.setVolume(s.volume, s.music);
   }
@@ -521,6 +542,7 @@ export class Game {
     this.fx.onRing = (p) => this.audio.play("case", { at: p, gain: 0.3 });
     this.scene.add(this.fx.group);
     this.vm = new ViewModel(this.r.getContext(), this.fx.sprites, fine);
+    this.syncBuildModels();
     this.vm.onCue = (c) => this.cue(c);
     this.cam.add(this.vm.root);
     await this.audio.prepare(() => tick("Sound"));
@@ -897,20 +919,23 @@ export class Game {
     return {
       ...s,
       size: s.size + (mods.size ?? 0) + extraSize,
+      reserve: Number.isFinite(s.reserve) ? s.reserve + (mods.reserve ?? 0) : s.reserve,
       hip: s.hip * (mods.hip ?? 1),
       aimed: s.aimed * (mods.aimed ?? 1),
       raise: s.raise * (mods.raise ?? 1),
       rate: s.rate * (mods.rate ?? 1),
       damage: s.damage + (mods.damage ?? 0),
-      fov: clamp(s.fov + (mods.fov ?? 0), 35, 62),
+      fov: clamp(s.fov + (mods.fov ?? 0), 30, 62),
       kick: [s.kick[0] * kick, s.kick[1] * kick],
+      range: (s.range ?? 0) + (mods.range ?? 0),
+      reload: (s.reload ?? 1) * (mods.reload ?? 1),
     };
   }
 
   private spec(i = this.slot): Spec {
-    if (i === 2) return eagleSpec(this.eagle);
-    if (i === 0) return this.modified(SPECS[0], carbineMods(this.carbine), this.has("mag") * 10);
-    return this.modified(SPECS[1], pistolMods(this.pistol));
+    if (i === 2) return this.modified({ ...eagleSpec(BASE_EAGLE), reserve: 42 }, buildMods("eagle", this.gunBuilds.eagle));
+    if (i === 0) return this.modified(SPECS[0], buildMods("k4", this.gunBuilds.k4), this.has("mag") * 10);
+    return this.modified(SPECS[1], buildMods("p2", this.gunBuilds.p2));
   }
 
   /** New run from the chosen hour. */
@@ -920,14 +945,9 @@ export class Game {
     this.frags = 2;
     this.streak = 0;
     this.slot = 0;
-    this.hasCarbine = this.hasPistol = true;
-    this.carbine = carbineLoadoutFor();
-    this.pistol = pistolLoadoutFor();
-    this.vm.setCarbine(this.carbine);
-    this.vm.setPistol(this.pistol);
-    this.ammo = [...SPECS.map((s, i) => ({ mag: this.spec(i).size, reserve: s.reserve })), { mag: 0, reserve: 0 }];
-    this.eagle = BASE_EAGLE;
-    this.hasEagle = false;
+    this.hasCarbine = this.hasPistol = this.hasEagle = true;
+    this.ammo = [...SPECS.map((_s, i) => ({ mag: this.spec(i).size, reserve: this.spec(i).reserve })), { mag: this.spec(2).size, reserve: this.spec(2).reserve }];
+    this.eagle = legacyEagle(this.gunBuilds.eagle);
     this.clearDropped();
     this.enter(n);
   }
@@ -937,11 +957,10 @@ export class Game {
     this.score = this.startScore;
     this.streak = 0;
     this.slot = 0;
-    this.hasCarbine = this.hasPistol = true;
-    this.hasEagle = false;
-    this.eagle = BASE_EAGLE;
+    this.hasCarbine = this.hasPistol = this.hasEagle = true;
+    this.eagle = legacyEagle(this.gunBuilds.eagle);
     this.frags = Math.max(this.frags, 2 + this.has("frags") * 2);
-    this.ammo = [...SPECS.map((s, i) => ({ mag: this.spec(i).size, reserve: s.reserve })), { mag: 0, reserve: 0 }];
+    this.ammo = [...SPECS.map((_s, i) => ({ mag: this.spec(i).size, reserve: this.spec(i).reserve })), { mag: this.spec(2).size, reserve: this.spec(2).reserve }];
     this.clearDropped();
     this.enter(this.level.n);
   }
@@ -1118,7 +1137,7 @@ export class Game {
     // a 1-frame drop sawtooths the zoom and gun up/down; a 120ms tail hides inside the ramp-down.
     this.aimGrace = wantAimRaw ? 0.12 : Math.max(0, this.aimGrace - real);
     const wantAim = wantAimRaw || this.aimGrace > 0;
-    p.update(dt, input, world.phys, { wantAim, busy: input.fire || vm.clipName === "melee" || vm.clipName === "nvgOn" || vm.clipName === "nvgOff", ready: s.raise });
+    p.update(dt, input, world.phys, { wantAim, busy: input.fire || vm.clipName === "melee" || vm.clipName === "nvgOn" || vm.clipName === "nvgOff", ready: s.raise, moveScale: movementMultiplier(this.slot === 0 ? "k4" : this.slot === 1 ? "p2" : "eagle", this.gunBuilds[this.slot === 0 ? "k4" : this.slot === 1 ? "p2" : "eagle"]) });
     this.camera(dt, s);
     if (live) this.handle(dt, s, reloading);
 
@@ -1153,7 +1172,7 @@ export class Game {
       empty: this.ammo[this.slot].mag === 0,
       aspect: this.cam.aspect,
     });
-    if (this.nvg && !p.sprinting && vm.held.weapon.laser && live) this.pointerBeam();
+    if (!p.sprinting && vm.held.weapon.laser && live) this.pointerBeam();
     fx.update(dt);
     world.update(dt, this.eye, true);
 
@@ -1301,6 +1320,8 @@ export class Game {
     this.trauma = Math.max(0, this.trauma - dt * 1.5);
     const k = this.trauma * this.trauma * (this.calm ? 0.3 : 1);
     const t = U.uTime.value;
+    const gunId = this.slot === 0 ? "k4" : this.slot === 1 ? "p2" : "eagle";
+    const scopeSway = scopeInstalled(gunId, this.gunBuilds[gunId]) ? 0.0018 * p.ads : 0;
     const bob = this.calm ? 0 : clamp(p.speed / 4.4, 0, 1.5) * (p.grounded && p.slide <= 0 ? 1 : 0) * (1 - p.ads * 0.92);
     const ph = p.stride * TAU;
 
@@ -1320,8 +1341,8 @@ export class Game {
     const nvgYaw = (this.nvg ? 0.014 : -0.01) * nvgSwing;
     const nvgRoll = (this.nvg ? -0.016 : 0.012) * nvgSwing;
     cam.rotation.set(
-      p.pitch + this.climb + nvgPitch + k * 0.07 * Math.sin(t * 47) + Math.cos(ph * 2) * 0.0016 * bob,
-      p.yaw + this.drift + nvgYaw + k * 0.06 * Math.sin(t * 39 + 2),
+      p.pitch + this.climb + nvgPitch + k * 0.07 * Math.sin(t * 47) + Math.cos(ph * 2) * 0.0016 * bob + Math.sin(t * 1.4) * scopeSway,
+      p.yaw + this.drift + nvgYaw + k * 0.06 * Math.sin(t * 39 + 2) + Math.cos(t * 1.1) * scopeSway,
       this.roll + nvgRoll + k * 0.05 * Math.sin(t * 43 + 4) + Math.sin(ph) * 0.0022 * bob + this.fall * this.fall * 1.05,
       "YXZ",
     );
@@ -1413,7 +1434,7 @@ export class Game {
     const a = this.ammo[this.slot];
     if (a.mag >= s.size || a.reserve <= 0 || (this.vm.busy && this.vm.clipName !== "inspect")) return;
     this.input.dropAim();
-    this.vm.play(a.mag === 0 ? s.clips[1] : s.clips[0], () => {}, 1 + this.has("hands") * 0.25);
+    this.vm.play(a.mag === 0 ? s.clips[1] : s.clips[0], () => {}, (1 + this.has("hands") * 0.25) / (s.reload ?? 1));
   }
 
   /** Moments inside weapon animations. */
@@ -1453,7 +1474,7 @@ export class Game {
     const turn = Math.random() * TAU;
     const d = new THREE.Vector3(Math.cos(turn) * Math.tan(cone), Math.sin(turn) * Math.tan(cone), -1).normalize().applyQuaternion(this.cam.quaternion);
     const muzzle = vm.spot("muzzle", new THREE.Vector3());
-    this.trace(this.eye, d, muzzle, s.damage * (1 + this.has("power") * 0.15), s.auto ? this.rounds % 3 === 0 : true);
+    this.trace(this.eye, d, muzzle, s.damage * (1 + this.has("power") * 0.15), s.auto ? this.rounds % 3 === 0 : true, s.range ?? 0);
 
     const steady = Math.pow(0.7, this.has("steady")) * (p.crouched ? 0.82 : 1) * lerp(1, 0.78, p.ads);
     this.climbTo += s.kick[0] * DEG * steady * rand(0.85, 1.15);
@@ -1462,10 +1483,12 @@ export class Game {
     this.bloom = Math.min(1.5, this.bloom + (s.auto ? 0.16 : 0.42));
     this.trauma = Math.min(1, Math.max(this.trauma, 0.16));
     vm.kick(p.ads);
-    const suppressed = (this.slot === 0 && this.carbine.barrel === "suppressor") || (this.slot === 1 && this.pistol.barrel === "suppressor") || (this.slot === 2 && this.eagle.barrel === "suppressor");
-    audio.play(s.sound, { gain: suppressed ? 0.34 : 0.72, rate: rand(0.97, 1.03), echo: suppressed ? 0.12 : 0.42 });
+    const gunId = this.slot === 0 ? "k4" : this.slot === 1 ? "p2" : "eagle";
+    const silenced = buildSuppressed(gunId, this.gunBuilds[gunId]) || (this.slot === 0 && this.carbine.barrel === "suppressor") || (this.slot === 1 && this.pistol.barrel === "suppressor") || (this.slot === 2 && this.eagle.barrel === "suppressor");
+    audio.play(s.sound, { gain: silenced ? 0.34 : 0.72, rate: rand(0.97, 1.03), echo: silenced ? 0.12 : 0.42, muffled: silenced ? 0.5 : 0 });
+    for (const e of this.squad.enemies) if (e.alive && e.pos.distanceTo(p.pos) < (silenced ? 18 : 55)) e.hearShot(silenced);
     if (a.mag > 0 && a.mag <= 5) audio.play("dry", { gain: 0.16 + (5 - a.mag) * 0.04, rate: 1.3 });
-    fx.flash(0, muzzle, this.nvg ? 9 : 26);
+    fx.flash(0, muzzle, this.nvg ? 9 : silenced ? 13 : 26);
     if (this.rounds % 2 === 0) fx.haze(muzzle, d);
     const right = this.a.set(1, 0, 0).applyQuaternion(this.cam.quaternion);
     const v = right.clone().multiplyScalar(rand(1.7, 2.7)).addScaledVector(d, rand(-0.6, 0.2));
@@ -1475,7 +1498,7 @@ export class Game {
   }
 
   /** Follows one bullet to whatever it meets. */
-  private trace(o: THREE.Vector3, d: THREE.Vector3, from: THREE.Vector3, damage: number, streak: boolean) {
+  private trace(o: THREE.Vector3, d: THREE.Vector3, from: THREE.Vector3, damage: number, streak: boolean, range = 0) {
     const { world, squad, fx, audio } = this;
     const h = world.phys.cast(o.x, o.y, o.z, d.x, d.y, d.z, 140);
     const wall = h ? { t: h.t, nx: h.nx, ny: h.ny, nz: h.nz, box: h.box } : null;
@@ -1490,7 +1513,7 @@ export class Game {
       hit.e.jolt(d, 0.45);
     } else if (hit) {
       end.copy(o).addScaledVector(d, hit.t);
-      const far = hit.t > 45 ? 0.8 : 1;
+      const far = hit.t > 45 * (1 + range / 100) ? 0.8 : 1;
       this.landed++;
       this.wound(hit.e, damage * far * (hit.zone === "head" ? HEAD : hit.zone === "limb" ? LIMB : hit.zone === "legs" ? LEGS : 1), hit.zone, hit.joint, end, d, "shot");
     } else {
@@ -1840,14 +1863,16 @@ export class Game {
   }
 
   /** Drop one weapon with its current ammunition and complete attachment set. */
-  private dropWeapon(slot: number, at: THREE.Vector3, ammo = this.ammo[slot], loadout = this.loadout(slot)) {
-    const weapon = slot === 0 ? buildCarbine(loadout as CarbineLoadout) : slot === 1 ? buildPistol(loadout as PistolLoadout) : buildEagle(loadout as EagleLoadout);
+  private dropWeapon(slot: number, at: THREE.Vector3, ammo = this.ammo[slot], loadout = this.loadout(slot), build?: GunBuilds[keyof GunBuilds]) {
+    const gun = slot === 0 ? "k4" : slot === 1 ? "p2" : "eagle";
+    const extras = build ? visualsFor(gun, build) : {};
+    const weapon = slot === 0 ? buildCarbine(loadout as CarbineLoadout, extras) : slot === 1 ? buildPistol(loadout as PistolLoadout, extras) : buildEagle(loadout as EagleLoadout, extras);
     const root = weapon.root;
     root.rotation.set(0, Math.random() * TAU, Math.PI / 2);
     root.position.copy(at);
     root.position.y += 0.04;
     this.scene.add(root);
-    const item = { root, slot, loadout, mag: ammo.mag, reserve: ammo.reserve };
+    const item = { root, slot, loadout, ...(build ? { build } : {}), mag: ammo.mag, reserve: ammo.reserve };
     this.dropped.push(item);
     return item;
   }
@@ -1904,11 +1929,11 @@ export class Game {
     // If the picked class is already carried, replace that exact copy; only drop
     // the held weapon when the pickup is a duplicate of the weapon currently held.
     if (replacingHeld) {
-      this.dropWeapon(oldSlot, at, { ...this.ammo[oldSlot] }, this.loadout(oldSlot));
+      this.dropWeapon(oldSlot, at, { ...this.ammo[oldSlot] }, this.loadout(oldSlot), this.gunBuilds[oldSlot === 0 ? "k4" : oldSlot === 1 ? "p2" : "eagle"]);
     } else if (replacingStored) {
       const atDrop = d.root.position.clone();
       atDrop.x += 0.18;
-      this.dropWeapon(d.slot, atDrop, { ...this.ammo[d.slot] }, oldLoadout);
+      this.dropWeapon(d.slot, atDrop, { ...this.ammo[d.slot] }, oldLoadout, this.gunBuilds[d.slot === 0 ? "k4" : d.slot === 1 ? "p2" : "eagle"]);
     }
 
     this.scene.remove(d.root);
@@ -1917,13 +1942,16 @@ export class Game {
     this.ammo[d.slot] = { mag: d.mag, reserve: d.reserve };
     if (d.slot === 0) {
       this.carbine = d.loadout as CarbineLoadout;
-      this.vm.setCarbine(this.carbine);
+      this.gunBuilds = { ...this.gunBuilds, k4: { ...(d.build ?? {}) } };
+      this.vm.setCarbine(this.carbine, d.build ? visualsFor("k4", d.build) : {});
     } else if (d.slot === 1) {
       this.pistol = d.loadout as PistolLoadout;
-      this.vm.setPistol(this.pistol);
+      this.gunBuilds = { ...this.gunBuilds, p2: { ...(d.build ?? {}) } };
+      this.vm.setPistol(this.pistol, d.build ? visualsFor("p2", d.build) : {});
     } else {
       this.eagle = d.loadout as EagleLoadout;
-      this.vm.setEagle(this.eagle);
+      this.gunBuilds = { ...this.gunBuilds, eagle: { ...(d.build ?? {}) } };
+      this.vm.setEagle(this.eagle, d.build ? visualsFor("eagle", d.build) : {});
     }
     this.slot = d.slot;
     if (!this.vm.swap(d.slot)) this.vm.reset(d.slot);

@@ -59,7 +59,7 @@ export class Player {
     return out.set(this.pos.x, this.pos.y + this.eyeH + this.lift, this.pos.z);
   }
 
-  update(dt: number, input: Input, phys: Physics, o: { wantAim: boolean; busy: boolean; ready: number }) {
+  update(dt: number, input: Input, phys: Physics, o: { wantAim: boolean; busy: boolean; ready: number; moveScale?: number }) {
     const s = Math.sin(this.yaw);
     const c = Math.cos(this.yaw);
     let mx = input.moveX;
@@ -96,7 +96,7 @@ export class Player {
 
     let top = this.sprinting ? 6.7 : this.crouched ? 2.4 : 4.4;
     if (my < -0.1 && !this.crouched) top *= 0.84;
-    top *= lerp(1, 0.6, this.ads) * this.boost;
+    top *= lerp(1, 0.6, this.ads) * this.boost * (o.moveScale ?? 1);
     const wx = (-s * my + c * mx) * top;
     const wz = (-c * my - s * mx) * top;
     if (this.slide > 0) {

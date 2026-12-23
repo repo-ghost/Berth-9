@@ -84,6 +84,8 @@ class Kit {
   }
 }
 
+export interface GunExtras { barrel?: string; stock?: string; laser?: boolean; underbarrel?: string; optic?: string; opticId?: string; magazine?: string; grip?: string; muzzle?: string; }
+
 export interface Weapon {
   root: THREE.Group;
   /** slides back when firing */
@@ -146,7 +148,7 @@ function reticle(color: THREE.Color) {
 }
 
 /** Short-barrelled carbine with a free-float rail, holographic sight and laser. */
-export function buildCarbine(loadout: CarbineLoadout = BASE_CARBINE): Weapon {
+export function buildCarbine(loadout: CarbineLoadout = BASE_CARBINE, extras: GunExtras = {}): Weapon {
   const mats = banks();
   const k = new Kit(mats);
 
@@ -177,23 +179,26 @@ export function buildCarbine(loadout: CarbineLoadout = BASE_CARBINE): Weapon {
   k.pin("alloy", 5, 2.2, 21, -40, 0x43464b, 13);
   // grip
   k.pr("poly", [[-13, -36], [-57, -36], [-63, -43], [-70, -80], [-85, -131], [-82, -139], [-53, -146], [-46, -141], [-37, -100], [-25, -62], [-13, -48]], 14.6, 4.6, POLY);
-  for (let i = 0; i < 6; i++) k.bx("poly", 30, 2.2, 5, 0, -72 - i * 11, -32.5 - i * 3.3, 0x101112, 1, -0.28);
+  for (let i = 0; i < 6; i++) k.bx("poly", 30, extras.grip?.includes("rubber") ? 2.8 : extras.grip?.includes("granulated") ? 1.1 : 2.2, 5, 0, -72 - i * 11, -32.5 - i * 3.3, extras.grip?.includes("stippled") ? 0x2b2d30 : 0x101112, 1, extras.grip?.includes("stippled") ? -0.08 : -0.28);
+  if (extras.grip?.includes("granulated")) for (let i=0;i<7;i++) k.bx("poly", 24, 1.1, 3, 0, -75-i*8, -35-i*2.5, 0x55504a, 0.6);
   // buffer tube, plate, nut and stock
   k.rod("alloy", 18, -70, -58, BLACK, 0, 1, 26, 1);
   k.la("alloy", [[0, -86], [17.4, -86], [18.6, -84.6], [18.6, -73], [17.4, -72], [0, -72]], BLACK, 0, 0, 0, 12);
-  k.rod("alloy", 14.6, -262, -84, BLACK, 0, 0, 24, 1);
-  k.pr("alloy", [[-255, -13], [-100, -13], [-100, -19], [-255, -19]], 5, 0.8, BLACK);
-  k.pr(
-    "poly",
-    [[-142, 18], [-152, 24], [-318, 24], [-325, 18], [-327, -90], [-318, -100], [-296, -97], [-252, -36], [-162, -27], [-142, -16]],
-    17.4,
-    4,
-    TAN,
-    0,
-    [[[-266, -36], [-300, -80], [-309, -76], [-309, -36]]],
-  );
-  for (const x of [-15, 15]) k.rod("poly", 9.5, -312, -156, TAN, x, 9, 16, 2);
-  k.pr("poly", [[-326, 21], [-337, 16], [-340, -91], [-329, -99]], 16.6, 3, 0x161616);
+  k.rod("alloy", 14.6, extras.stock === "no-stock" ? -148 : -262, -84, BLACK, 0, 0, 24, 1);
+  if (extras.stock !== "no-stock") {
+    k.pr("alloy", [[-255, -13], [-100, -13], [-100, -19], [-255, -19]], 5, 0.8, BLACK);
+    if (extras.stock === "skeleton-stock") {
+      k.pr("alloy", [[-142,18],[-151,23],[-306,19],[-314,11],[-314,-82],[-305,-90],[-271,-88],[-250,-37],[-162,-27],[-142,-16]], 15, 3, 0x34373b);
+      for (const x of [-13,13]) k.rod("alloy", 5, -298, -157, 0x34373b, x, 4, 12, 1);
+    } else if (extras.stock === "stock") {
+      k.pr("alloy", [[-142,18],[-152,24],[-321,24],[-327,18],[-329,-90],[-318,-100],[-293,-96],[-250,-36],[-162,-27],[-142,-16]], 18, 4, 0x25282b);
+      k.bx("poly", 19, 56, 68, 0, -51, -297, 0x34373b, 4);
+    } else {
+      k.pr("poly", [[-142,18],[-152,24],[-318,24],[-325,18],[-327,-90],[-318,-100],[-296,-97],[-252,-36],[-162,-27],[-142,-16]],17.4,4,TAN,0,[[[-266,-36],[-300,-80],[-309,-76],[-309,-36]]]);
+      for (const x of [-15,15]) k.rod("poly",9.5,-312,-156,TAN,x,9,16,2);
+      k.pr("poly",[[-326,21],[-337,16],[-340,-91],[-329,-99]],16.6,3,0x161616);
+    }
+  }
   // charging handle
   k.bx("alloy", 14, 7, 62, 0, 17.4, -38, BLACK, 1);
   k.pr("alloy", [[-80, 12.5], [-68, 12.5], [-66, 21], [-78, 21]], 20.5, 2, 0x3b3e43);
@@ -265,6 +270,15 @@ export function buildCarbine(loadout: CarbineLoadout = BASE_CARBINE): Weapon {
     for (const f of [12, 48]) k.pin("steel", 3.2, 2, f, 39, 0x3a3b3e, 16);
     for (const x of [-7, 7]) k.la("poly", [[0, 0], [3, 0], [3, 2], [2.4, 2.6], [0, 2.6]], 0x0a0a0a, x, 44.4, 9, 14, 0, Math.PI);
     for (const [x, u] of [[-21, 46], [21, 46], [-20.6, 88.4], [20.6, 88.4]]) k.la("steel", [[0, 0], [1.3, 0], [1.3, 0.8], [0, 0.8]], 0x808286, x, u, 9, 10, 0, Math.PI);
+  } else if (loadout.optic === "dot") {
+    // Low-profile reflex: a narrow open hood with no opaque block across the sight picture.
+    k.bx("alloy", 31, 3, 26, 0, 33, 8, 0x303236, 1.1);
+    for (const x of [-15,15]) k.bx("steel", 1.8, 13, 2, x, 44, 8, 0x34373a, 0.6);
+    for (const z of [-4,20]) {
+      k.bx("steel", 31, 1.6, 2, 0, 37.5, z, 0x3c3f42, 0.5);
+      k.bx("steel", 31, 1.6, 2, 0, 50.5, z, 0x3c3f42, 0.5);
+    }
+    k.bx("steel", 6, 2.5, 6, 0, 53, 8, 0x44474a, 0.6);
   } else if (loadout.optic === "scope") {
     // Open 3x tube optic with tapered bells and real hollow rings.
     k.bx("alloy", 30, 4, 62, 0, 32, 2, 0x303236, 1.4);
@@ -301,11 +315,27 @@ export function buildCarbine(loadout: CarbineLoadout = BASE_CARBINE): Weapon {
     for (let i=0;i<6;i++) k.bx("poly", 26, 2, 14, 0, -43-i*5.3, 256, 0x151719, 0.7);
     k.bx("alloy", 31, 3, 25, 0, -29, 258, 0x34363a, 1.2);
   }
+  if (extras.underbarrel === "bipod") {
+    for (const x of [-14,14]) {
+      k.bx("steel", 3, 36, 3, x, -44, 332, 0x303337, 0.8, x*0.012);
+      k.bx("poly", 5, 4, 7, x*1.05, -62, 332, 0x111315, 0.7);
+    }
+  } else if (extras.underbarrel && extras.underbarrel !== "vertical-grip") {
+    k.pr("poly", [[248,-27],[286,-27],[282,-39],[278,-57],[252,-57]], 9, 2.2, 0x25282b);
+    k.bx("alloy", 25, 3, 18, 0, -28, 266, 0x3d4043, 0.8);
+  }
+  if (extras.barrel === "short-barrel") {
+    k.rod("steel", 9.3, 358, 427, 0x24272a, 0, 0, 24);
+    k.bx("steel", 22, 2.2, 3, 0, 0, 422, 0x57595c, 0.7);
+  } else if (extras.barrel === "long-barrel") {
+    k.rod("steel", 8.8, 392, 474, 0x202225, 0, 0, 24);
+    for (const f of [405,460]) k.bx("steel", 19, 2, 2.5, 0, 0, f, 0x55575a, 0.6);
+  }
 
   const root = new THREE.Group();
   root.add(k.done());
   if (loadout.optic === "scope") {
-    const lensMat = new THREE.MeshBasicMaterial({ color: 0x91b9c8, transparent: true, opacity: 0.13, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
+    const lensMat = new THREE.MeshBasicMaterial({ color: extras.opticId === "thermal" ? 0xc96d32 : 0x91b9c8, transparent: true, opacity: extras.opticId === "thermal" ? 0.22 : 0.13, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
     for (const f of [-38, 37]) {
       const lens = new THREE.Mesh(new THREE.CircleGeometry(9.2*MM, 28), lensMat);
       lens.position.set(0, 51*MM, -f*MM);
@@ -321,7 +351,7 @@ export function buildCarbine(loadout: CarbineLoadout = BASE_CARBINE): Weapon {
   const bolt = bk.done();
 
   const mk = new Kit(mats);
-  const magBottom = loadout.mag === "extended" ? -274 : -208;
+  const magBottom = extras.magazine === "mag60-k4" ? -296 : loadout.mag === "extended" ? -274 : -208;
   const body: V2[] = [[36, -40], [92, -40], [94, -88], [99, -138], [108, magBottom + 24], [110, magBottom + 12], [54, magBottom], [50, magBottom + 9], [42, -148], [36.5, -96]];
   mk.pr("poly", body, 11.4, 2.2, 0x26282a);
   for (let i = 0; i < (loadout.mag === "extended" ? 10 : 6); i++) {
@@ -346,11 +376,15 @@ export function buildCarbine(loadout: CarbineLoadout = BASE_CARBINE): Weapon {
   g1.position.set(0, 70 * MM, -41 * MM);
   g1.userData.gunOrder = 1;
   g1.visible = loadout.optic === "holo";
+  if (loadout.optic === "dot") {
+    const pane = new THREE.Mesh(new THREE.PlaneGeometry(27*MM,12*MM),new THREE.MeshBasicMaterial({color:0x91b9c8,transparent:true,opacity:0.11,depthWrite:false,side:THREE.DoubleSide,toneMapped:false}));
+    pane.position.set(0,44*MM,8*MM); pane.userData.gunOrder=1; root.add(pane);
+  }
   const rm = reticle(new THREE.Color(7, 0.35, 0.18));
-  const dot = new THREE.Mesh(new THREE.PlaneGeometry(41 * MM, 41 * MM), rm);
-  dot.position.set(0, (loadout.optic === "holo" ? 70 : 51) * MM, -(loadout.optic === "scope" ? -16 : 26) * MM);
+  const dot = new THREE.Mesh(new THREE.PlaneGeometry((loadout.optic === "dot" ? 27 : 41) * MM, (loadout.optic === "dot" ? 12 : 41) * MM), rm);
+  dot.position.set(0, (loadout.optic === "dot" ? 44 : loadout.optic === "holo" ? 70 : 51) * MM, (loadout.optic === "dot" ? 4 : -(loadout.optic === "scope" ? -16 : 26)) * MM);
   dot.name = "reticle";
-  dot.visible = loadout.optic === "holo";
+  dot.visible = loadout.optic === "holo" || loadout.optic === "dot";
   dot.userData.gunOrder = 2;
   root.add(g1, dot);
 
@@ -385,7 +419,7 @@ export function buildCarbine(loadout: CarbineLoadout = BASE_CARBINE): Weapon {
 }
 
 /** Service pistol with tritium sights. */
-export function buildPistol(loadout: PistolLoadout = BASE_PISTOL): Weapon {
+export function buildPistol(loadout: PistolLoadout = BASE_PISTOL, extras: GunExtras = {}): Weapon {
   const mats = banks();
   const k = new Kit(mats);
   // frame
@@ -394,20 +428,41 @@ export function buildPistol(loadout: PistolLoadout = BASE_PISTOL): Weapon {
   k.pr("poly", [[-12, -24], [-10, -52], [-5, -56], [22, -57], [31, -50], [34, -22]], 5.6, 1.6, POLY, 0, [
     [[-6, -27], [-4.6, -48], [-2, -51], [20, -52], [26, -46], [28, -27]],
   ]);
-  const gripColor = loadout.grip === "rubber" ? 0x191b1e : loadout.grip === "palm" ? 0x38332d : POLY;
+  const gripIsRubber = loadout.grip === "rubber" || extras.grip?.includes("rubber");
+  const gripIsStippled = extras.grip?.includes("stippled") ?? false;
+  const gripColor = gripIsRubber ? 0x191b1e : gripIsStippled ? 0x303236 : loadout.grip === "palm" ? 0x38332d : POLY;
   k.pr("poly", [[-13, -24], [-62, -20], [-75, -30], [-70, -58], [-88, -121], [-86, -127], [-43, -130], [-35, -124], [-27, -76], [-17, -44]], loadout.grip === "palm" ? 16 : 14.2, 5, gripColor);
-  for (let i = 0; i < (loadout.grip === "rubber" ? 9 : 7); i++) k.bx("poly", 29.4, loadout.grip === "rubber" ? 2.4 : 1.8, 30, 0, -56 - i * (loadout.grip === "rubber" ? 7.5 : 9.4), -47 - i * 2.5, loadout.grip === "rubber" ? 0x090a0b : 0x101112, 0.8, -0.06);
+  for (let i = 0; i < (gripIsRubber ? 9 : 7); i++) k.bx("poly", 29.4, gripIsRubber ? 2.4 : gripIsStippled ? 1.3 : 1.8, 30, 0, -56 - i * (gripIsRubber ? 7.5 : 9.4), -47 - i * 2.5, gripIsRubber ? 0x090a0b : gripIsStippled ? 0x55504a : 0x101112, 0.8, gripIsStippled ? -0.02 : -0.06);
   if (loadout.grip === "palm") for (const x of [-14.8,14.8]) k.bx("poly", 31, 72, 2.2, x, -84, -55, 0x51463b, 2.8, 0, 0, -0.1);
   k.pin("steel", 2.2, 12.2, 8, -14, 0x4a4b4e);
   k.pin("steel", 2.2, 12.2, -52, -14, 0x4a4b4e);
   k.bx("alloy", 3, 5, 20, -12.6, -11, 16, 0x3e4146, 1);
   k.bx("alloy", 3, 6, 10, -13, -30, -16, 0x3e4146, 1.2);
-  const pistolMuzzleF = loadout.barrel === "standard" ? 102 : loadout.barrel === "threaded" ? 118 : 151;
-  k.rod("steel", 7, 40, loadout.barrel === "suppressor" ? 151 : loadout.barrel === "threaded" ? 118 : 97, 0x6d6f73, 0, 2, 28);
+  const pistolMuzzleF = loadout.barrel === "suppressor" ? 151 : extras.barrel === "short-barrel" ? 94 : extras.barrel === "long-barrel" ? 136 : loadout.barrel === "threaded" ? 118 : 102;
+  k.rod("steel", 7, 40, Math.max(pistolMuzzleF - (loadout.barrel === "suppressor" ? 0 : 5), 80), 0x6d6f73, 0, 2, 28);
   if (loadout.barrel === "threaded") for (const f of [102,108,114]) k.rod("steel", 7.5, f, f+1.7, 0x383a3d, 0, 2, 24, 0.15);
   k.la("steel", [[0,pistolMuzzleF],[5.5,pistolMuzzleF],[5.5,pistolMuzzleF+0.8],[0,pistolMuzzleF+0.8]], 0x070707, 0, 2, 0, 28);
   const root = new THREE.Group();
   root.add(k.done());
+  let laser: THREE.Object3D | null = null;
+  if (extras.muzzle && extras.muzzle !== "suppressor") {
+    const tip = new Kit(mats);
+    tip.bx("steel", 17, 16, 5, 0, 2, pistolMuzzleF+1, 0x35383b, 1.2);
+    if (extras.muzzle === "compensator" || extras.muzzle === "brake") {
+      for (const x of [-6,6]) tip.bx("steel", 2, 5, 3, x, 2, pistolMuzzleF+3, 0x111315, 0.4);
+    } else if (extras.muzzle === "flash") {
+      for (const x of [-5,5]) tip.bx("steel", 1.6, 6, 6, x, 2, pistolMuzzleF+4, 0x151719, 0.4);
+    }
+    root.add(tip.done());
+  }
+  if (extras.laser) {
+    const mount = new Kit(mats);
+    mount.bx("alloy", 15, 8, 24, 0, -23, 48, 0x25272a, 1.2);
+    mount.bx("steel", 11, 5, 9, 0, -27, 60, 0x34373b, 0.8);
+    root.add(mount.done());
+    laser = mark(0, -26, 65);
+    root.add(laser);
+  }
 
   const sk = new Kit(mats);
   sk.pr("alloy", [[-92, -8.4], [-92, 11], [-88, 15.4], [88, 15.4], [94, 10], [94, -8.4]], 12.7, 2.6, BLACK);
@@ -459,7 +514,7 @@ export function buildPistol(loadout: PistolLoadout = BASE_PISTOL): Weapon {
   }
 
   const mk = new Kit(mats);
-  const pistolMagEnd = loadout.mag === "extended" ? -174 : -127;
+  const pistolMagEnd = extras.magazine === "mag30-p2" ? -220 : loadout.mag === "extended" ? -174 : -127;
   mk.pr("steel", [[-30, -40], [-62, -36], [-80, pistolMagEnd+3], [-46, pistolMagEnd]], 9.4, 1.6, 0x34363a);
   mk.pr("poly", [[-91, pistolMagEnd+2], [-89, pistolMagEnd-8], [-40, pistolMagEnd-11], [-37, pistolMagEnd-3]], loadout.mag === "extended" ? 15.2 : 13.4, 2, 0x101011);
   for (let i=0;i<(loadout.mag === "extended" ? 8 : 4);i++) mk.bx("steel", 2, 2, 22, 0, -58-i*11, -49-i*5, 0x626468, 0.5);
@@ -473,7 +528,7 @@ export function buildPistol(loadout: PistolLoadout = BASE_PISTOL): Weapon {
   const muzzle = mark(0, 2, pistolMuzzleF);
   const port = mark(12, 14, 20);
   root.add(muzzle, port);
-  return { root, bolt, mag, trigger, muzzle, port, laser: null, sight: (loadout.optic === "irons" ? 20.4 : 29) * MM, materials: Object.values(mats) };
+  return { root, bolt, mag, trigger, muzzle, port, laser, sight: (loadout.optic === "irons" ? 20.4 : 29) * MM, materials: Object.values(mats) };
 }
 
 /**
@@ -482,7 +537,7 @@ export function buildPistol(loadout: PistolLoadout = BASE_PISTOL): Weapon {
  * reflex or 2x optics on the slide, long / threaded / braked barrels, and
  * bigger magazines and alternate grips. Bore at u = 2, forward is +f.
  */
-export function buildEagle(loadout: import("./eagle").EagleLoadout): Weapon {
+export function buildEagle(loadout: import("./eagle").EagleLoadout, extras: GunExtras = {}): Weapon {
   const mats = banks();
   const muzzleF = loadout.barrel === "long" ? 144 : loadout.barrel === "threaded" ? 128 : loadout.barrel === "muzzle" ? 126 : loadout.barrel === "suppressor" ? 158 : 108;
   const chrome = 0xc9c6bd, bright = 0xe0ded7, dark = 0x202225, black = 0x090a0b;
@@ -521,6 +576,22 @@ export function buildEagle(loadout: import("./eagle").EagleLoadout): Weapon {
   }
   const root = new THREE.Group();
   root.add(frame.done());
+  let laser: THREE.Object3D | null = null;
+  if (extras.laser) {
+    const module = new Kit(mats);
+    module.bx("alloy", 20, 11, 26, 0, -32, 48, 0x272a2d, 1.5);
+    module.bx("steel", 15, 6, 10, 0, -35, 62, 0x414448, 0.8);
+    root.add(module.done());
+    laser = mark(0, -34, 66);
+    root.add(laser);
+  }
+  if (extras.optic === "irons") {
+    const irons = new Kit(mats);
+    irons.bx("steel", 4, 12, 5, 0, 25, -87, 0x25272a, 0.7);
+    irons.bx("steel", 7, 2, 5, 0, 29, -87, 0x4c4e51, 0.5);
+    irons.bx("steel", 4, 12, 5, 0, 24, 83, 0x25272a, 0.7);
+    root.add(irons.done());
+  }
 
   // Slide is its own moving assembly. The shaped ejection port is genuinely cut through it.
   const slide = new Kit(mats);
@@ -660,7 +731,7 @@ export function buildEagle(loadout: import("./eagle").EagleLoadout): Weapon {
   root.add(bolt,mag,trigger);
   const muzzle = mark(0,2,muzzleF), port = mark(14,10,48);
   root.add(muzzle,port);
-  return { root, bolt, mag, trigger, muzzle, port, laser:null, sight:29.2*MM, materials:Object.values(mats) };
+  return { root, bolt, mag, trigger, muzzle, port, laser, sight:29.2*MM, materials:Object.values(mats) };
 }
 
 /** Rifle carried by the enemy: curved magazine, timber furniture, one merged mesh. Metres, grip at the origin. */

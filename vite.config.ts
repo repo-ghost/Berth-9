@@ -13,6 +13,7 @@ export default defineConfig({
   // GitHub Pages serves this repo from /Berth-9/ — keep asset paths rooted there.
   // (viteSingleFile inlines JS/CSS into index.html, so this is belt-and-braces.)
   base: "/Berth-9/",
+  server: { host: "0.0.0.0", allowedHosts: [".e2b.app"] },
   plugins: [react(), tailwindcss(), viteSingleFile()],
   resolve: {
     alias: {

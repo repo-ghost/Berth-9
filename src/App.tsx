@@ -7,8 +7,9 @@ import { Hud } from "./ui/Hud";
 import { Menu } from "./ui/Menu";
 import { Cleared, ControlsSheet, Down, Pause, SettingsSheet } from "./ui/Panels";
 import { Touch } from "./ui/Touch";
+import { Gunsmith } from "./ui/Gunsmith";
 
-type SheetName = "settings" | "controls" | null;
+type SheetName = "settings" | "controls" | "gunsmith" | null;
 
 function Loading({ progress, text }: { progress: number; text: string }) {
   return (
@@ -60,6 +61,7 @@ function Screens({ game, settings, onSettings }: { game: Game; settings: Setting
       {s.phase === "over" && s.report && <Down game={game} report={s.report} />}
       {sheet === "settings" && <SettingsSheet settings={settings} onChange={onSettings} onClose={() => setSheet(null)} inRun={run} />}
       {sheet === "controls" && <ControlsSheet touch={s.touch} settings={settings} onChange={onSettings} onClose={() => setSheet(null)} />}
+      {sheet === "gunsmith" && <Gunsmith builds={settings.gunsmith} onBuildChange={(gunsmith) => onSettings({ ...settings, gunsmith })} onClose={() => setSheet(null)} />}
     </>
   );
 }
