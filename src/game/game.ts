@@ -1439,7 +1439,8 @@ export class Game {
     this.bloom = Math.min(1.5, this.bloom + (s.auto ? 0.16 : 0.42));
     this.trauma = Math.min(1, Math.max(this.trauma, 0.16));
     vm.kick(p.ads);
-    audio.play(s.sound, { gain: 0.72, rate: rand(0.97, 1.03), echo: 0.42 });
+    const suppressed = this.slot === 2 && this.eagle.barrel === "suppressor";
+    audio.play(s.sound, { gain: suppressed ? 0.34 : 0.72, rate: rand(0.97, 1.03), echo: suppressed ? 0.12 : 0.42 });
     if (a.mag > 0 && a.mag <= 5) audio.play("dry", { gain: 0.16 + (5 - a.mag) * 0.04, rate: 1.3 });
     fx.flash(0, muzzle, this.nvg ? 9 : 26);
     if (this.rounds % 2 === 0) fx.haze(muzzle, d);

@@ -13,7 +13,7 @@
  */
 
 export type EagleSlot = "optic" | "barrel" | "mag" | "grip";
-export type EagleId = "none" | "dot" | "micro" | "long" | "threaded" | "muzzle" | "s" | "l" | "heavy" | "tactical" | "serrated" | "palm" | "rubber";
+export type EagleId = "none" | "dot" | "micro" | "holo" | "long" | "scope" | "threaded" | "muzzle" | "suppressor" | "s" | "l" | "heavy" | "extended" | "tactical" | "serrated" | "palm" | "rubber";
 
 export interface EagleLoadout {
   optic: EagleId;
@@ -72,7 +72,9 @@ export const EAGLE_SLOTS: Record<EagleSlot, { label: string; options: EagleAttac
       { id: "none", name: "Iron sights", mods: { aimed: 1.35 }, model: false },
       { id: "dot", name: "Red dot", mods: { aimed: 0.8, hip: 1.1, raise: 0.9, fov: 48 }, model: true },
       { id: "micro", name: "Micro reflex", mods: { aimed: 0.7, hip: 1.15, raise: 0.85, fov: 49 }, model: true },
-      { id: "long", name: "2x scope", mods: { aimed: 0.45, hip: 1.25, raise: 1.15, fov: 38, kick: 1.1 }, model: true },
+      { id: "holo", name: "Holographic sight", mods: { aimed: 0.72, hip: 1.08, raise: 0.95, fov: 48 }, model: true },
+      { id: "long", name: "2x tubular scope", mods: { aimed: 0.45, hip: 1.25, raise: 1.15, fov: 38, kick: 1.1 }, model: true },
+      { id: "scope", name: "3x optic scope", mods: { aimed: 0.34, hip: 1.35, raise: 1.22, fov: 34, kick: 1.16 }, model: true },
     ],
   },
   barrel: {
@@ -82,6 +84,7 @@ export const EAGLE_SLOTS: Record<EagleSlot, { label: string; options: EagleAttac
       { id: "long", name: "Long barrel", mods: { aimed: 0.85, hip: 0.95, kick: 1.1 }, model: true },
       { id: "threaded", name: "Threaded barrel", mods: { hip: 0.9, kick: 1.05 }, model: true },
       { id: "muzzle", name: "Muzzle brake", mods: { kick: 0.72, hip: 1.05 }, model: true },
+      { id: "suppressor", name: "Suppressor", mods: { kick: 0.94, hip: 0.94, raise: 1.08 }, model: true },
     ],
   },
   mag: {
@@ -90,6 +93,7 @@ export const EAGLE_SLOTS: Record<EagleSlot, { label: string; options: EagleAttac
       { id: "s", name: "7-round magazine", mods: {}, model: false },
       { id: "l", name: "9-round magazine", mods: { size: 2 }, model: true },
       { id: "heavy", name: "Heavy 12-round", mods: { size: 5, kick: 1.12, rate: 1.08 }, model: true },
+      { id: "extended", name: "Extended 15-round", mods: { size: 8, kick: 1.18, rate: 1.1 }, model: true },
     ],
   },
   grip: {
@@ -103,15 +107,14 @@ export const EAGLE_SLOTS: Record<EagleSlot, { label: string; options: EagleAttac
   },
 };
 
-const ATTACHMENTS: Record<string, EagleAttachment> = {};
-for (const slot of Object.values(EAGLE_SLOTS))
-  for (const a of slot.options) ATTACHMENTS[a.id] = a;
+const LOADOUT_SLOTS: [EagleSlot, keyof EagleLoadout][] = [["optic", "optic"], ["barrel", "barrel"], ["mag", "mag"], ["grip", "grip"]];
+const attachment = (slot: EagleSlot, id: EagleId) => EAGLE_SLOTS[slot].options.find((a) => a.id === id);
 
-/** Applies a loadout's modifiers to the base stats. */
+/** Applies the selected modifier from each specific slot (ids can overlap between slots). */
 export function eagleSpec(loadout: EagleLoadout): typeof EAGLE_BASE {
   const spec: typeof EAGLE_BASE = { ...EAGLE_BASE, kick: [...EAGLE_BASE.kick] as [number, number] };
-  for (const id of [loadout.optic, loadout.barrel, loadout.mag, loadout.grip]) {
-    const m = ATTACHMENTS[id]?.mods ?? {};
+  for (const [slot, key] of LOADOUT_SLOTS) {
+    const m = attachment(slot, loadout[key])?.mods ?? {};
     if (m.damage !== undefined) spec.damage += m.damage;
     if (m.size !== undefined) spec.size += m.size;
     if (m.rate !== undefined) spec.rate *= m.rate;
@@ -153,9 +156,8 @@ export function loadoutFor(prev: EagleLoadout | null): EagleLoadout {
 
 /** Human-readable description, e.g. "Desert Eagle · Red dot · Muzzle brake". */
 export function loadoutLabel(loadout: EagleLoadout): string {
-  const parts = [loadout.optic, loadout.barrel, loadout.mag, loadout.grip]
-    .map((id) => ATTACHMENTS[id]?.name)
-    .filter((n) => n && n !== "Standard barrel" && n !== "7-round magazine" && n !== "Iron sights" && n !== "Tactical grip");
+  const defaults = new Set(["Iron sights", "Standard barrel", "7-round magazine", "Tactical grip"]);
+  const parts = LOADOUT_SLOTS.map(([slot, key]) => attachment(slot, loadout[key])?.name).filter((name): name is string => !!name && !defaults.has(name));
   return parts.length ? `Desert Eagle · ${parts.join(" · ")}` : "Desert Eagle";
 }
 
