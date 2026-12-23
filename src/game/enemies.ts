@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { Audio } from "./audio";
+import { loadoutFor, type EagleLoadout } from "./eagle";
 import type { Fx } from "./fx";
 import type { EnemyKind, Level } from "./levels";
 import { clamp, damp, lerp, pick, rand, Spring, wrapAngle } from "./math";
@@ -50,6 +51,10 @@ export class Enemy {
   sees = false;
   /** still carrying ammunition the player can take */
   loot = false;
+  /** Desert Eagle loadout this enemy carries; dropped on death */
+  eagle: EagleLoadout | null = null;
+  /** whether its Eagle has already been laid on the ground */
+  eagleDropped = false;
   /** legged and fighting from the ground with a sidearm (last stand) */
   downed = false;
   private downedT = 0;
@@ -88,8 +93,10 @@ export class Enemy {
     this.m = { pos: this.pos, vel: this.vel, yaw: 0, pitch: 0, crouch: 0, downed: 0, aim: 0, kick: 0, jolt: new THREE.Vector3() };
   }
 
-  spawn(kind: EnemyKind, x: number, y: number, z: number, yaw: number, health: number) {
+  spawn(kind: EnemyKind, x: number, y: number, z: number, yaw: number, health: number, eagle: EagleLoadout) {
     this.kind = kind;
+    this.eagle = eagle;
+    this.eagleDropped = false;
     this.body.outfit(kind);
     this.pos.set(x, y, z);
     this.vel.set(0, 0, 0);
@@ -415,6 +422,8 @@ export interface SquadHooks {
 export class Squad {
   readonly enemies: Enemy[] = [];
   level!: Level;
+  /** previous enemy's Eagle loadout, so consecutive spawns never match */
+  private lastEagle: EagleLoadout | null = null;
   readonly eye = new THREE.Vector3();
   /** false during the opening seconds and once the player is down */
   engaged = false;
@@ -491,7 +500,9 @@ export class Squad {
     const k = nav.nearest(best[0] + rand(-1.2, 1.2), best[1] + rand(-1.2, 1.2));
     const x = nav.x(k);
     const z = nav.z(k);
-    e.spawn(kind, x, nav.y[k], z, Math.atan2(x - this.player.pos.x, z - this.player.pos.z), this.level.health);
+    const eagle = loadoutFor(this.lastEagle);
+    this.lastEagle = eagle;
+    e.spawn(kind, x, nav.y[k], z, Math.atan2(x - this.player.pos.x, z - this.player.pos.z), this.level.health, eagle);
     return e;
   }
 

@@ -391,6 +391,96 @@ export function buildPistol(): Weapon {
   return { root, bolt, mag, trigger, muzzle, port, laser: null, sight: 20.4 * MM, materials: Object.values(mats) };
 }
 
+/**
+ * Desert Eagle sidearm. Chrome slide over a tan frame, built like the pistol
+ * (separate slide / magazine / trigger groups) with per-attachment geometry:
+ * reflex or 2x optics on the slide, long / threaded / braked barrels, and
+ * bigger magazines and alternate grips. Bore at u = 2, forward is +f.
+ */
+export function buildEagle(loadout: import("./eagle").EagleLoadout): Weapon {
+  const mats = banks();
+  const muzzleF = loadout.barrel === "long" ? 138 : loadout.barrel === "threaded" ? 120 : loadout.barrel === "muzzle" ? 121 : 102;
+  const chrome = 0xc9c6bd;
+  const dark = 0x1c1d1f;
+
+  // frame: receiver, grip, trigger guard
+  const k = new Kit(mats);
+  k.pr("poly", [[-82, -10], [96, -10], [96, -22], [84, -25], [32, -27], [26, -31], [-30, -31], [-58, -25], [-84, -16]], 12.5, 2, TAN);
+  const gripCol = loadout.grip === "rubber" ? 0x3a352c : TAN;
+  const gripHalf = loadout.grip === "palm" ? 16.5 : 14.2;
+  k.pr("poly", [[-14, -26], [-64, -22], [-76, -32], [-70, -58], [-88, -118], [-86, -124], [-44, -127], [-36, -121], [-28, -76], [-18, -44]], gripHalf, 5, gripCol);
+  if (loadout.grip === "serrated" || loadout.grip === "rubber") {
+    for (const u of [-46, -68, -90, -112]) k.bx("poly", 29.4, 2, 30, 0, u, -47, 0x2a2721, 0.8, -0.06);
+  }
+  k.pr("poly", [[-12, -24], [-10, -52], [-5, -56], [22, -57], [31, -50], [34, -22]], 5.6, 1.6, TAN, 0, [
+    [[-6, -27], [-4.6, -48], [-2, -51], [20, -52], [26, -46], [28, -27]],
+  ]);
+  k.pin("steel", 2.2, 12.2, 8, -14, 0x4a4b4e);
+  k.pin("steel", 2.2, 12.2, -52, -14, 0x4a4b4e);
+  k.bx("alloy", 3, 5, 20, -12.6, -11, 16, 0x3e4146, 1);
+  k.bx("alloy", 3, 6, 10, -13, -30, -16, 0x3e4146, 1.2);
+  const root = new THREE.Group();
+  root.add(k.done());
+
+  // slide (moves with the barrel): blocky chrome top, serrations, sights
+  const sk = new Kit(mats);
+  sk.pr("steel", [[-94, -9], [-94, 12], [-88, 16], [90, 16], [96, 11], [96, -9]], 13.2, 2.6, chrome);
+  for (let i = 0; i < 7; i++) sk.bx("steel", 26.2, 17, 2, 0, 3, -84 + i * 4.6, 0x9a978f, 0.4, 0.12);
+  sk.bx("steel", 16, 1.4, 36, 4.6, 15.2, 20, 0x8f8c85, 0.3);
+  sk.bx("steel", 1.4, 9, 36, 12.6, 10.5, 20, 0x8f8c85, 0.3);
+  sk.bx("steel", 26, 7, 0.8, 0, 2, 94.4, 0x070707, 0.1);
+  sk.pr("steel", [[82, 14], [92, 14], [90, 21.6], [85, 21.6]], 1.8, 0.4, dark);
+  for (const x of [-7, 7]) sk.pr("steel", [[-90, 14], [-76, 14], [-80, 21.6], [-89, 21.6]], 3.6, 0.5, dark, x);
+  // barrel
+  sk.rod("steel", 7.5, 40, muzzleF, 0x6d6f73, 0, 2, 18);
+  sk.la("steel", [[7.5, muzzleF], [7.5, muzzleF - 10], [0, muzzleF - 10]], 0x070707, 0, 2, 0, 14);
+  if (loadout.barrel === "long") {
+    sk.rod("steel", 8.5, 102, 138, 0x6d6f73, 0, 2, 18);
+    sk.bx("steel", 18, 16, 3, 0, 2, 137, dark, 0.6);
+  } else if (loadout.barrel === "threaded") {
+    for (const f of [108, 114, 120]) sk.bx("steel", 17.4, 17.4, 2.4, 0, 2, f, 0x2c2d30, 0.4);
+  } else if (loadout.barrel === "muzzle") {
+    sk.bx("steel", 22, 20, 26, 0, 2, 108, dark, 1.2);
+    sk.bx("steel", 24, 22, 2.5, 0, 2, 121, 0x2c2d30, 0.5);
+  }
+  // optic on top of the slide
+  if (loadout.optic === "dot" || loadout.optic === "micro") {
+    const w = loadout.optic === "micro" ? 36 : 44;
+    sk.bx("steel", w, 18, 42, 0, 24, 10, dark, 1.2);
+    sk.bx("alloy", w * 0.6, 3, 30, 0, 17.5, 10, 0x3e4146, 0.6);
+    sk.bx("steel", 4, 9, 4, 0, 24, -20, dark, 0.4);
+  } else if (loadout.optic === "long") {
+    sk.rod("steel", 11, -25, 35, dark, 0, 27, 16);
+    sk.rod("steel", 14, 32, 44, dark, 0, 27, 16);
+    sk.rod("steel", 13, -36, -26, dark, 0, 27, 16);
+    sk.bx("alloy", 18, 3, 40, 0, 18.5, 5, 0x3e4146, 0.6);
+  }
+  const bolt = sk.done();
+  const tr = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.25, 2.2, 0.7) });
+  const bead = new THREE.SphereGeometry(0.95 * MM, 8, 6);
+  for (const [x, f] of [[0, 84.8], [-7, -89.4], [7, -89.4]] as const) {
+    const b = new THREE.Mesh(bead, tr);
+    b.position.set(x * MM, 18.6 * MM, -f * MM);
+    bolt.add(b);
+  }
+
+  // magazine: length and baseplate grow with the mag attachment
+  const mk = new Kit(mats);
+  const magEnd = loadout.mag === "heavy" ? -152 : loadout.mag === "l" ? -140 : -124;
+  mk.pr("steel", [[-30, -40], [-62, -36], [-80, magEnd], [-46, magEnd - 3]], 9.4, 1.6, 0x34363a);
+  mk.pr("poly", [[-91, magEnd - 1], [-89, magEnd - 11], [-40, magEnd - 14], [-37, magEnd - 5]], loadout.mag === "heavy" ? 14.5 : 13.4, 2, 0x101011);
+  const mag = mk.done();
+
+  const tk = new Kit(mats);
+  tk.pr("poly", [[-2, -26], [6, -26], [4, -36], [6, -45], [3, -46.4], [-1, -40]], 2.6, 0.7, 0x1c1d1f);
+  const trigger = tk.done();
+  root.add(bolt, mag, trigger);
+  const muzzle = mark(0, 2, muzzleF);
+  const port = mark(12, 14, 20);
+  root.add(muzzle, port);
+  return { root, bolt, mag, trigger, muzzle, port, laser: null, sight: 20.4 * MM, materials: Object.values(mats) };
+}
+
 /** Rifle carried by the enemy: curved magazine, timber furniture, one merged mesh. Metres, grip at the origin. */
 export function buildEnemyRifle(kind: "rifle" | "shotgun" | "long" | "lmg" | "pistol" | "launcher" | "smg") {
   const b = new Batch();

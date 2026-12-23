@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { buildArms, gripFrame, type Arms } from "./arms";
-import { buildCarbine, buildFrag, buildPistol, enemyGunMaterial, type Weapon } from "./gun";
+import { buildCarbine, buildEagle, buildFrag, buildPistol, enemyGunMaterial, type Weapon } from "./gun";
+import { BASE_EAGLE, type EagleLoadout } from "./eagle";
 import { clamp, damp, lerp, smooth, Spring, TAU } from "./math";
 import { plain } from "./materials";
 import { GUN_DEPTH } from "./post";
@@ -106,6 +107,26 @@ const CLIPS = {
     hidden: [0.5, 0.62],
     drop: 0.2,
     release: 1.38,
+  } as Clip,
+  // Desert Eagle: longer mag, heavier slide — a touch slower than the pistol.
+  eagle: {
+    length: 1.7,
+    gun: [rest(0), [0.26, -0.03, 0.04, 0.02, 0.22, 0.24, -0.5], [0.9, -0.03, 0.045, 0.02, 0.25, 0.24, -0.5], [1.04, -0.03, 0.062, 0.016, 0.32, 0.23, -0.47], [1.16, -0.028, 0.044, 0.02, 0.24, 0.22, -0.44], [1.62, 0, 0, 0, 0, 0, 0]],
+    left: [rest(0), [0.24, -0.06, -0.1, 0.05, 0, 0.1, 0], [0.54, -0.09, -0.36, 0.1, 0.2, 0.2, 0], [0.74, -0.08, -0.34, 0.1, 0.2, 0.2, 0], [0.98, -0.02, -0.15, 0.045, 0.1, 0.1, 0], pseat(1.05), pseat(1.15, -0.006), rest(1.52)],
+    cues: [[0.04, "cloth"], [0.22, "magOut"], [1.04, "magIn"]],
+    held: [[0.66, 1.04]],
+    hidden: [0.52, 0.66],
+    drop: 0.22,
+  } as Clip,
+  eagleEmpty: {
+    length: 1.95,
+    gun: [rest(0), [0.26, -0.03, 0.04, 0.02, 0.22, 0.24, -0.5], [0.9, -0.03, 0.045, 0.02, 0.25, 0.24, -0.5], [1.04, -0.03, 0.062, 0.016, 0.32, 0.23, -0.47], [1.16, -0.028, 0.044, 0.02, 0.24, 0.22, -0.44], [1.4, -0.01, 0.02, 0.01, 0.12, 0.1, -0.2], [1.46, -0.01, 0.014, 0.026, 0.05, 0.1, -0.18], [1.88, 0, 0, 0, 0, 0, 0]],
+    left: [rest(0), [0.24, -0.06, -0.1, 0.05, 0, 0.1, 0], [0.54, -0.09, -0.36, 0.1, 0.2, 0.2, 0], [0.74, -0.08, -0.34, 0.1, 0.2, 0.2, 0], [0.98, -0.02, -0.15, 0.045, 0.1, 0.1, 0], pseat(1.05), pseat(1.15, -0.006), rest(1.46)],
+    cues: [[0.04, "cloth"], [0.22, "magOut"], [1.04, "magIn"], [1.44, "slide"]],
+    held: [[0.66, 1.04]],
+    hidden: [0.52, 0.66],
+    drop: 0.22,
+    release: 1.44,
   } as Clip,
   melee: {
     length: 0.62,
@@ -218,7 +239,10 @@ export class ViewModel {
   private reticle: THREE.ShaderMaterial;
   private fragMat = enemyGunMaterial();
 
+  private gl: WebGL2RenderingContext | WebGLRenderingContext;
+
   constructor(gl: WebGL2RenderingContext | WebGLRenderingContext, sprites: THREE.Texture, fine: boolean) {
+    this.gl = gl;
     this.arms = buildArms(fine);
     const carbine = buildCarbine();
     const pistol = buildPistol();
@@ -235,6 +259,14 @@ export class ViewModel {
       relief: 0.3,
       recoil: { back: 1.15, up: 3.4, side: 0.9, roll: 1.6 },
       travel: 0.034,
+      run: [-0.02, -0.05, 0.08, 0.5, 0.25, 0.1],
+    });
+    // Desert Eagle (slot 2): built with the base loadout and rebuilt on pickup.
+    this.hold(buildEagle(BASE_EAGLE), new THREE.Matrix4().makeTranslation(0, 0.012, 0.002), gripFrame([-1, -80, 40], [0, -0.968, 0.252], [-0.9, 0, 0.35]), {
+      hip: [0.075, -0.105, -0.33, 0, 0.035, -0.03],
+      relief: 0.3,
+      recoil: { back: 1.3, up: 4.2, side: 1.0, roll: 1.8 },
+      travel: 0.038,
       run: [-0.02, -0.05, 0.08, 0.5, 0.25, 0.1],
     });
 
@@ -404,6 +436,23 @@ export class ViewModel {
     return CLIPS[name].length;
   }
 
+  /** Rebuilds the Desert Eagle (slot 2) with a picked-up loadout. */
+  setEagle(loadout: EagleLoadout) {
+    const h = this.weapons[2];
+    if (!h) return;
+    const next = buildEagle(loadout);
+    next.root.traverse((o) => this.prime(o, this.gl));
+    h.group.remove(h.weapon.root);
+    h.group.add(next.root);
+    h.weapon = next;
+    if (this.current === 2) this.show(2);
+    for (const m of next.materials) {
+      m.envMap = this.envTex;
+      m.envMapIntensity = this.envPower;
+      m.needsUpdate = true;
+    }
+  }
+
   reset(i: number) {
     this.stop();
     this.switchTo = -1;
@@ -429,7 +478,12 @@ export class ViewModel {
     this.dip.kick(-clamp(speed * 0.11, 0, 0.8));
   }
 
+  private envTex: THREE.Texture | null = null;
+  private envPower = 0;
+
   relight(tex: THREE.Texture | null, power: number) {
+    this.envTex = tex;
+    this.envPower = power;
     for (const m of [...this.weapons.flatMap((w) => w.weapon.materials), this.arms.material, this.fragMat]) {
       m.envMap = tex;
       m.envMapIntensity = power;

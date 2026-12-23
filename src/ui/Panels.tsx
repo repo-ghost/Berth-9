@@ -132,7 +132,7 @@ const MOUSE: BindRow[] = [
   { label: "Jump or climb", ids: ["jump"] },
   { label: "Crouch, or slide while sprinting", ids: ["crouch"] },
   { label: "Reload", ids: ["reload"] },
-  { label: "Change weapon", ids: ["swap", "primary", "sidearm"] },
+  { label: "Change weapon", ids: ["swap", "primary", "sidearm", "eagle"] },
   { label: "Throw frag", ids: ["frag"] },
   { label: "Melee", ids: ["melee"] },
   { label: "Air strike, when ready", ids: ["strike"] },
