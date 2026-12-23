@@ -291,18 +291,18 @@ export function buildCarbine(loadout: CarbineLoadout = BASE_CARBINE, extras: Gun
     k.bx("steel", 6, 2.5, 6, 0, 53, 8, 0x44474a, 0.6);
   } else if (loadout.optic === "scope") {
     // Open 3x tube optic with tapered bells and real hollow rings.
-    k.bx("alloy", 30, 4, 62, 0, 32, 2, 0x303236, 1.4);
-    k.la("steel", [[6.2,-43],[6.2,-41],[6.2,40],[6.2,42]], 0x34373a, 0, 51, 0, 32);
-    k.la("steel", [[6,-34],[7,-31],[10.4,-29],[11,-25],[10,-22],[6.5,-20]], 0x45474a, 0, 51, 0, 32);
-    k.la("steel", [[6.5,19],[10,21],[11,24],[10.5,28],[7,31],[6,35]], 0x45474a, 0, 51, 0, 32);
+    k.bx("alloy", 38, 5, 66, 0, 33, 2, 0x303236, 1.6);
+    k.la("steel", [[8.3,-43],[8.3,-41],[8.3,40],[8.3,42]], 0x34373a, 0, 51, 0, 32);
+    k.la("steel", [[8.1,-34],[9.4,-31],[14,-29],[15.2,-25],[13.8,-22],[8.8,-20]], 0x45474a, 0, 51, 0, 32);
+    k.la("steel", [[8.8,19],[13.8,21],[15.2,24],[14.5,28],[9.4,31],[8.1,35]], 0x45474a, 0, 51, 0, 32);
     for (const f of [-26, 25]) {
-      k.la("steel", [[5.9,f-2],[10.1,f-2],[10.1,f+2],[5.9,f+2],[5.9,f-2]], 0x686a6d, 0, 51, 0, 32);
-      k.bx("alloy", 21, 3.2, 13, 0, 34, f, 0x383a3d, 1.2);
+      k.la("steel", [[8,f-2.5],[13.8,f-2.5],[13.8,f+2.5],[8,f+2.5],[8,f-2.5]], 0x686a6d, 0, 51, 0, 32);
+      k.bx("alloy", 27, 4, 17, 0, 35, f, 0x383a3d, 1.4);
     }
     k.la("steel", [[0,-2],[5,-2],[5,4],[0,4]], 0x525457, 0, 62, 0, 28, Math.PI/2);
     k.la("steel", [[0,-2],[4.5,-2],[4.5,4],[0,4]], 0x525457, 10, 51, 1, 28, 0, Math.PI/2);
-    k.bx("steel", 17, 0.8, 0.8, 0, 51, -16, 0xffcc68, 0.1);
-    k.bx("steel", 0.8, 17, 0.8, 0, 51, -16, 0xffcc68, 0.1);
+    k.bx("steel", 22, 1, 1, 0, 51, -16, 0xffcc68, 0.1);
+    k.bx("steel", 1, 22, 1, 0, 51, -16, 0xffcc68, 0.1);
     if (extras.opticId === "variable-zoom") {
       k.bx("steel", 10, 12, 11, 14, 47, 4, 0x34373a, 1.1);
       k.bx("steel", 13, 3, 8, 14, 55, 4, 0x4b4f52, 0.8);
@@ -376,7 +376,7 @@ export function buildCarbine(loadout: CarbineLoadout = BASE_CARBINE, extras: Gun
   if (loadout.optic === "scope") {
     const lensMat = new THREE.MeshBasicMaterial({ color: extras.opticId === "thermal" ? 0xc96d32 : 0x91b9c8, transparent: true, opacity: extras.opticId === "thermal" ? 0.035 : 0.025, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
     for (const f of [-38, 37]) {
-      const lens = new THREE.Mesh(new THREE.CircleGeometry(9.2*MM, 28), lensMat);
+      const lens = new THREE.Mesh(new THREE.CircleGeometry(13.8*MM, 28), lensMat);
       lens.position.set(0, 51*MM, -f*MM);
       lens.userData.gunOrder = 1;
       root.add(lens);
@@ -455,7 +455,7 @@ export function buildCarbine(loadout: CarbineLoadout = BASE_CARBINE, extras: Gun
   if (laser) root.add(laser);
   root.add(muzzle, port);
   const sight = loadout.optic === "scope" ? 51 : loadout.optic === "holo" ? 70 : loadout.optic === "dot" ? 44 : 34;
-  return { root, bolt, mag, trigger, muzzle, port, laser, sight: sight * MM, eyeRelief: loadout.optic === "scope" ? 0.19 : undefined, materials: Object.values(mats) };
+  return { root, bolt, mag, trigger, muzzle, port, laser, sight: sight * MM, eyeRelief: loadout.optic === "scope" ? 0.18 : undefined, materials: Object.values(mats) };
 }
 
 /** Service pistol with tritium sights. */
@@ -718,14 +718,14 @@ export function buildEagle(loadout: import("./eagle").EagleLoadout, extras: GunE
     // A properly round scope: tapered bells, raised tube, front/rear glass, rings and capped turrets.
     const magnified = loadout.optic === "scope";
     const rear = magnified ? -49 : -41, front = magnified ? 49 : 41;
-    const tubeR = magnified ? 6.8 : 5.9, bellR = magnified ? 12.2 : 10.6;
+    const tubeR = magnified ? 9.2 : 8, bellR = magnified ? 16.5 : 14.3;
     // Thin-walled tube profile stays open at both ends; no solid cylinder caps across the sightline.
     slide.la("steel", [[tubeR,rear+8],[tubeR,rear+6],[tubeR,front-6],[tubeR,front-8]], 0x34373a, 0, 31.5, 0, 32);
     slide.la("steel", [[tubeR,rear+10],[tubeR+0.5,rear+5],[tubeR+2,rear+2],[bellR-1,rear],[bellR,rear+4],[bellR-1,rear+7],[tubeR+1,rear+9]], 0x3e4246, 0, 31.5, 0, 32);
     slide.la("steel", [[tubeR,front-10],[tubeR+0.5,front-5],[tubeR+2,front-2],[bellR-1,front],[bellR,front+5],[bellR-1,front+8],[tubeR+1,front+10]], 0x3e4246, 0, 31.5, 0, 32);
     // Fine etched reticle sits well inside the tube, not painted over its rear aperture.
-    slide.bx("steel", 17, 0.8, 0.8, 0, 31.5, -22, 0xffcc68, 0.1);
-    slide.bx("steel", 0.8, 17, 0.8, 0, 31.5, -22, 0xffcc68, 0.1);
+    slide.bx("steel", 22, 1, 1, 0, 31.5, -22, 0xffcc68, 0.1);
+    slide.bx("steel", 1, 22, 1, 0, 31.5, -22, 0xffcc68, 0.1);
     // Hollow circular mounting rings retain a clear sightline through the scope.
     for (const f of [-27,27]) {
       slide.la("steel", [[tubeR-0.25,f-2.2],[tubeR+3.4,f-2.2],[tubeR+3.4,f+2.2],[tubeR-0.25,f+2.2],[tubeR-0.25,f-2.2]], 0x55575a, 0, 31.5, 0, 32);
@@ -788,7 +788,7 @@ export function buildEagle(loadout: import("./eagle").EagleLoadout, extras: GunE
   root.add(bolt,mag,trigger);
   const muzzle = mark(0,2,muzzleF), port = mark(14,10,48);
   root.add(muzzle,port);
-  const scopeRelief = loadout.optic === "scope" ? 0.19 : loadout.optic === "long" ? 0.21 : undefined;
+  const scopeRelief = loadout.optic === "scope" ? 0.18 : loadout.optic === "long" ? 0.19 : undefined;
   const sight = loadout.optic === "none" ? 22.3 : 31.5;
   return { root, bolt, mag, trigger, muzzle, port, laser, sight: sight * MM, eyeRelief: scopeRelief, materials:Object.values(mats) };
 }
