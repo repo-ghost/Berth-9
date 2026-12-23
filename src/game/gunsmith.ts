@@ -137,16 +137,19 @@ export function buildMods(gun: WeaponId, build: GunBuild): GunMods {
 }
 export function visualsFor(gun: WeaponId, build: GunBuild): GunExtras {
   const pick = (category: AttachCategory) => attachmentFor(gun,build,category)?.visual;
+  const barrel = attachmentFor(gun,build,"barrel");
+  const muzzle = attachmentFor(gun,build,"muzzle");
+  const underbarrel = attachmentFor(gun,build,"underbarrel");
+  const laser = attachmentFor(gun,build,"laser");
   return {
-    barrel: pick("barrel"),
+    barrel: barrel?.visual, barrelId: barrel?.id,
     stock: pick("stock"),
-    laser: !!pick("laser"),
-    underbarrel: pick("underbarrel"),
-    optic: pick("optic"),
-    opticId: attachmentFor(gun,build,"optic")?.id,
+    laser: !!laser, laserId: laser?.id,
+    underbarrel: underbarrel?.visual, underbarrelId: underbarrel?.id,
+    optic: pick("optic"), opticId: attachmentFor(gun,build,"optic")?.id,
     magazine: attachmentFor(gun,build,"ammunition")?.id,
     grip: attachmentFor(gun,build,"rearGrip")?.id,
-    muzzle: pick("muzzle"),
+    muzzle: muzzle?.visual, muzzleId: muzzle?.id,
   };
 }
 export function movementMultiplier(gun: WeaponId, build: GunBuild) {
@@ -166,7 +169,7 @@ export function legacyCarbine(build: GunBuild): CarbineLoadout {
   const ammo = attachmentFor("k4",build,"ammunition")?.id;
   const grip = attachmentFor("k4",build,"underbarrel")?.visual;
   const laser = attachmentFor("k4",build,"laser")?.visual;
-  return { optic: optic === "scope" ? "scope" : optic === "holo" ? "holo" : optic === "dot" ? "dot" : "irons", barrel: muzzle === "suppressor" ? "suppressor" : muzzle === "compensator" || muzzle === "brake" ? "compensator" : "standard", mag: ammo ? "extended" : "standard", underbarrel: laser ? "laser" : grip ? "vertical" : "vertical" };
+  return { optic: optic === "scope" ? "scope" : optic === "holo" ? "holo" : optic === "dot" ? "dot" : "irons", barrel: muzzle === "suppressor" ? "suppressor" : muzzle === "compensator" || muzzle === "brake" ? "compensator" : "standard", mag: ammo ? "extended" : "standard", underbarrel: laser ? "laser" : grip ? "vertical" : "none" };
 }
 export function legacyPistol(build: GunBuild): PistolLoadout {
   const optic = attachmentFor("p2",build,"optic")?.visual;
