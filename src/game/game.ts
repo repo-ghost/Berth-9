@@ -1616,6 +1616,13 @@ export class Game {
     const push = d.clone().multiplyScalar(how === "shot" ? 5.2 : how === "melee" ? 6 : 9);
     push.y += how === "shot" ? 0.9 : how === "melee" ? 1.4 : 5;
     this.squad.kill(e, joint, push, how !== "shot" && how !== "melee");
+    // Spawn the pickup at the moment of elimination, including the final kill;
+    // delaying this until scavenging can miss the end-of-level update entirely.
+    if (!e.weaponDropped) {
+      e.weaponDropped = true;
+      e.body.releaseWeapon();
+      this.dropEnemyWeapon(e);
+    }
     this.audio.play("kill", { gain: 0.5, bus: "ui", delay: 0.03 });
 
     const lines = [{ text: NAMES[e.kind], points: TRAITS[e.kind].points }];
