@@ -218,6 +218,11 @@ export class Input {
     this.fire = this.aim = this.sprint = false;
   }
 
+  /** Drops queued one-shot edges (jump/crouch/fire) without touching held keys. */
+  dropEdges() {
+    this.queue.clear();
+  }
+
   look(dx: number, dy: number) {
     this.yaw -= dx * this.sensitivity;
     this.pitch -= dy * this.sensitivity * (this.invert ? -1 : 1);
