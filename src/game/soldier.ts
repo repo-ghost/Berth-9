@@ -707,6 +707,11 @@ export class Soldier {
     if (on) this.shield.visible = false;
   }
 
+  /** Hides the held mesh once the separate world pickup has been spawned. */
+  releaseWeapon() {
+    this.gun.visible = false;
+  }
+
   /** Swaps to the lighter mesh when far from the eye. */
   detail(distance: number) {
     const g = (distance > 17 ? this.w.distant : this.w.bodies)[this.kind][this.variant];
