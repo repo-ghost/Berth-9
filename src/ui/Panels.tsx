@@ -281,12 +281,12 @@ function Shade({ children, label }: { children: ReactNode; label: string }) {
 }
 
 export function Pause({ game, onSheet }: { game: Game; onSheet: (s: "settings" | "controls" | "gunsmith") => void }) {
-  const { level } = game.shown;
+  const { level, training } = game.shown;
   return (
     <Shade label="Paused">
       <h2 className="text-5xl font-extrabold font-stretch-expanded sm:text-7xl">Paused</h2>
       <p className="mt-2 text-xl text-ash">
-        Level {level.n}, {level.name}
+        {training ? "Training Ground" : `Level ${level.n}, ${level.name}`}
       </p>
       <div className="mt-8 flex w-full max-w-xs flex-col gap-1.5">
         <Button game={game} look="solid" autoFocus onClick={() => game.resume()}>

@@ -49,6 +49,9 @@ export function Menu({ game, busy, onSheet }: { game: Game; busy: boolean; onShe
             <Button game={game} look="solid" className="min-h-14 px-8 text-2xl font-bold [text-shadow:none]" onClick={() => { void lockPhoneLandscape(true); game.begin(picked); }}>
               Start level {picked}
             </Button>
+            <Button game={game} className="min-h-14 px-6 text-xl" onClick={() => { void lockPhoneLandscape(true); game.beginTraining(); }}>
+              Training ground
+            </Button>
             <Button game={game} className="min-h-14 px-6 text-xl" onClick={() => onSheet("gunsmith")}>
               Loadout · Gunsmith
             </Button>
