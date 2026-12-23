@@ -107,6 +107,7 @@ export interface View {
 }
 
 export interface PickupInfo {
+  weaponType: "rifle" | "pistol" | "eagle";
   name: string;
   detail: string;
   mag: number;
@@ -1905,6 +1906,10 @@ export class Game {
     return slot === 0 ? carbineLabel(loadout as CarbineLoadout) : slot === 1 ? pistolLabel(loadout as PistolLoadout) : loadoutLabel(loadout as EagleLoadout);
   }
 
+  private weaponShortName(slot: number) {
+    return slot === 0 ? "Kessary K4" : slot === 1 ? "Kessary P2" : "Desert Eagle";
+  }
+
   private attachmentDetail(slot: number, loadout: CarbineLoadout | PistolLoadout | EagleLoadout) {
     const label = this.weaponName(slot, loadout);
     const split = label.indexOf(" · ");
@@ -2061,7 +2066,15 @@ export class Game {
     const captured = this.input.locked || this.input.free || this.input.touch || this.input.keyLook;
     const d = this.nearestDrop();
     const pickupMode = d ? d.slot === this.slot ? "swap" : this.owned(d.slot) ? "replace" : "add" : "add";
-    v.pickup = d ? { name: this.weaponName(d.slot, d.loadout), detail: this.attachmentDetail(d.slot, d.loadout), mag: d.mag, reserve: d.reserve, drop: pickupMode === "add" ? "" : this.weaponName(d.slot, this.loadout(d.slot)), mode: pickupMode } : null;
+    v.pickup = d ? {
+      weaponType: d.slot === 0 ? "rifle" : d.slot === 1 ? "pistol" : "eagle",
+      name: this.weaponShortName(d.slot),
+      detail: this.attachmentDetail(d.slot, d.loadout),
+      mag: d.mag,
+      reserve: d.reserve,
+      drop: pickupMode === "add" ? "" : this.weaponShortName(d.slot),
+      mode: pickupMode,
+    } : null;
     v.hint = this.ended ? "" : !captured ? "click" : this.slot === 0 && a.mag === 0 && a.reserve === 0 ? "swap" : !reloading && a.mag <= v.size * 0.25 && a.reserve > 0 ? "reload" : "";
     for (let i = v.arcs.length - 1; i >= 0; i--) if ((v.arcs[i].life -= dt * 0.75) <= 0) v.arcs.splice(i, 1);
     v.threats.length = 0;
