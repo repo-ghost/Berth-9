@@ -110,6 +110,7 @@ export interface PickupInfo {
   mag: number;
   reserve: number;
   drop: string;
+  mode: "add" | "swap" | "replace";
 }
 
 /* ------------------------------------------------------------------ weapons */
@@ -1854,17 +1855,29 @@ export class Game {
     const d = this.nearestDrop();
     if (!d) return;
     const oldSlot = this.slot;
-    const oldAmmo = { ...this.ammo[oldSlot] };
+    const replacingHeld = d.slot === oldSlot;
+    const replacingStored = !replacingHeld && this.owned(d.slot);
+    const oldLoadout = d.slot === 2 ? this.eagle : undefined;
+    const oldName = this.weaponName(d.slot, oldLoadout);
+    const pickedName = this.weaponName(d.slot, d.loadout);
     const yaw = this.player.yaw;
     const at = this.player.pos.clone();
     at.x += Math.sin(yaw) * 0.7;
     at.z += Math.cos(yaw) * 0.7;
-    const pickedName = this.weaponName(d.slot, d.loadout);
-    const droppedName = this.weaponName(oldSlot, this.eagle);
-    this.dropWeapon(oldSlot, at, oldAmmo, this.eagle);
+
+    // Fill an empty weapon slot without sacrificing the gun in the player's hands.
+    // If the picked class is already carried, replace that exact copy; only drop
+    // the held weapon when the pickup is a duplicate of the weapon currently held.
+    if (replacingHeld) {
+      this.dropWeapon(oldSlot, at, { ...this.ammo[oldSlot] }, this.eagle);
+    } else if (replacingStored) {
+      const atDrop = d.root.position.clone();
+      atDrop.x += 0.18;
+      this.dropWeapon(d.slot, atDrop, { ...this.ammo[d.slot] }, oldLoadout);
+    }
+
     this.scene.remove(d.root);
     this.dropped.splice(this.dropped.indexOf(d), 1);
-    if (oldSlot !== d.slot) this.setOwned(oldSlot, false);
     this.setOwned(d.slot, true);
     this.ammo[d.slot] = { mag: d.mag, reserve: d.reserve };
     if (d.slot === 2) {
@@ -1876,7 +1889,8 @@ export class Game {
     this.cool = 0.34;
     this.bloom = 0;
     this.audio.play("pickup", { gain: 0.6, bus: "ui" });
-    this.emit({ type: "toast", text: `${pickedName} picked up — ${droppedName} dropped`, tone: "plain" });
+    const toast = replacingHeld ? `${pickedName} picked up — ${oldName} dropped` : replacingStored ? `${pickedName} picked up — ${oldName} replaced` : `${pickedName} added to your loadout`;
+    this.emit({ type: "toast", text: toast, tone: "plain" });
   }
 
   /** Walking over the fallen refills the carbine. */
@@ -1966,7 +1980,8 @@ export class Game {
     v.reload = reloading ? this.vm.progress : -1;
     const captured = this.input.locked || this.input.free || this.input.touch || this.input.keyLook;
     const d = this.nearestDrop();
-    v.pickup = d ? { name: this.weaponName(d.slot, d.loadout), detail: d.slot === 2 && d.loadout ? loadoutLabel(d.loadout).replace("Desert Eagle", "").replace(/^ · /, "") : "", mag: d.mag, reserve: d.reserve, drop: this.weaponName(this.slot, this.eagle) } : null;
+    const pickupMode = d ? d.slot === this.slot ? "swap" : this.owned(d.slot) ? "replace" : "add" : "add";
+    v.pickup = d ? { name: this.weaponName(d.slot, d.loadout), detail: d.slot === 2 && d.loadout ? loadoutLabel(d.loadout).replace("Desert Eagle", "").replace(/^ · /, "") : "", mag: d.mag, reserve: d.reserve, drop: pickupMode === "add" ? "" : this.weaponName(d.slot, this.eagle), mode: pickupMode } : null;
     v.hint = this.ended ? "" : !captured ? "click" : this.slot === 0 && a.mag === 0 && a.reserve === 0 ? "swap" : !reloading && a.mag <= v.size * 0.25 && a.reserve > 0 ? "reload" : "";
     for (let i = v.arcs.length - 1; i >= 0; i--) if ((v.arcs[i].life -= dt * 0.75) <= 0) v.arcs.splice(i, 1);
     v.threats.length = 0;

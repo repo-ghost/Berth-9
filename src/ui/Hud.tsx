@@ -137,11 +137,11 @@ export function Hud({ game, touch }: { game: Game; touch: boolean }) {
               </div>
               <div className="min-w-0 flex-1 px-3 py-2">
                 <div className="flex items-center justify-between gap-2 text-[10px] font-bold tracking-[0.18em] text-paint">
-                  <span>GROUND WEAPON</span><span className="text-bone/55">SWAP</span>
+                  <span>GROUND WEAPON</span><span className="text-bone/55">{pickup.mode === "add" ? "ADD" : pickup.mode === "replace" ? "REPLACE" : "SWAP"}</span>
                 </div>
                 <p className="mt-0.5 truncate text-lg leading-tight font-bold font-stretch-semi-expanded">{pickup.name}</p>
                 <p className="truncate text-[11px] font-medium tracking-wide text-bone/65">{pickup.detail || "STANDARD CONFIGURATION"} <span className="mx-1 text-paint/70">/</span> {pickup.mag} + {pickup.reserve} ROUNDS</p>
-                <p className="mt-1 truncate text-[10px] font-semibold tracking-wide text-ash">DROPPING: <span className="text-bone/70">{pickup.drop}</span></p>
+                <p className="mt-1 truncate text-[10px] font-semibold tracking-wide text-ash">{pickup.drop ? `${pickup.mode === "replace" ? "REPLACING" : "DROPPING"}: ` : ""}<span className="text-bone/70">{pickup.drop || "ADDS TO LOADOUT"}</span></p>
               </div>
               <div className="flex w-[75px] shrink-0 flex-col items-center justify-center gap-1 border-l border-bone/10 bg-black/20 px-2">
                 {!touch ? <Key>{keyLabel(game.input.bind.pickup)}</Key> : <span className="rounded-xs border border-paint/60 px-2 py-0.5 text-[10px] font-bold tracking-widest text-paint">TAP</span>}
