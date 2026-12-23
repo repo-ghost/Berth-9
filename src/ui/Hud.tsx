@@ -12,6 +12,31 @@ interface Feed {
   lines: { text: string; points: number }[];
 }
 
+function PickupWeaponIcon({ type }: { type: PickupInfo["weaponType"] }) {
+  return (
+    <svg viewBox="0 0 96 40" fill="currentColor" aria-hidden="true" className="h-8 w-[58px] drop-shadow-[0_2px_2px_rgba(0,0,0,0.7)]">
+      {type === "rifle" ? (
+        <>
+          <path d="M5 16h10l8 3h8v-4h26l7 2h21v4H64l-5 3H39l-3 10h-8l1-10h-7l-5-4H5z" />
+          <path d="M31 12h30v3H31zM38 7h15v5H38zM43 23h8l4 10h-8zM64 14h7v2h-7z" />
+          <path d="M76 17h14v3H76z" />
+        </>
+      ) : type === "pistol" ? (
+        <>
+          <path d="M11 11h52l7 5h13v5H64l-5 3H38l-3 12h-9l1-12h-7l-5-5h-4z" />
+          <path d="M17 8h43v3H17zM39 24h8l4 12h-9zM65 13h8v3h-8z" />
+        </>
+      ) : (
+        <>
+          <path d="M7 9h58l8 6h13v7H69l-6 4H38l-3 12h-9l1-12h-8l-7-6H7z" />
+          <path d="M13 6h48v3H13zM25 12h5v10h-5zM43 26h10l4 11H45zM72 13h8v3h-8z" />
+        </>
+      )}
+      <path d="M8 5h20" fill="none" stroke="currentColor" strokeWidth="1.5" opacity="0.55" />
+    </svg>
+  );
+}
+
 /** Heads-up display. Text that changes every frame is written straight to the page, not through React. */
 export function Hud({ game, touch }: { game: Game; touch: boolean }) {
   const map = useRef<HTMLCanvasElement>(null);
@@ -121,31 +146,35 @@ export function Hud({ game, touch }: { game: Game; touch: boolean }) {
     [[keyLabel(b.melee)], "Melee"],
   ];
 
-  const { level } = useGame(game);
+  const { level, paused } = useGame(game);
   const ready = strike.kills >= strike.need;
   return (
     <div className="over-scene pointer-events-none absolute inset-0 overflow-hidden pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] tabular-nums">
       <div className="relative h-full w-full">
         <canvas ref={mid} className="absolute top-1/2 left-1/2 size-[380px] -translate-x-1/2 -translate-y-1/2" aria-hidden="true" />
 
-        {pickup && (
+        {pickup && !paused && (
           <div className={cn("absolute left-1/2 z-10 w-[min(92vw,390px)] -translate-x-1/2", touch ? "bottom-[21%]" : "bottom-[18%]")}>
-            <div className="relative flex min-h-[84px] items-stretch border border-bone/20 bg-[#111517]/95 text-left shadow-[0_10px_32px_rgba(0,0,0,0.55)] backdrop-blur-md">
+            <div className="relative flex min-h-[78px] items-stretch border border-bone/20 bg-[#111517]/95 text-left shadow-[0_10px_32px_rgba(0,0,0,0.55)] backdrop-blur-md">
               <div className="w-[3px] shrink-0 bg-paint" />
-              <div className="flex w-[70px] shrink-0 items-center justify-center border-r border-bone/10 bg-bone/[0.04] text-bone/80">
-                <Icon name="weapon" className="size-9" />
+              <div className="flex w-[76px] shrink-0 flex-col items-center justify-center gap-1 border-r border-bone/10 bg-bone/[0.04] text-bone/85">
+                <PickupWeaponIcon type={pickup.weaponType} />
+                <span className="text-[8px] font-extrabold tracking-[0.16em] text-bone/55">{pickup.weaponType === "rifle" ? "K4 CARBINE" : pickup.weaponType === "pistol" ? "P2 SIDEARM" : "50 GS"}</span>
               </div>
               <div className="min-w-0 flex-1 px-3 py-2">
-                <div className="flex items-center justify-between gap-2 text-[10px] font-bold tracking-[0.18em] text-paint">
+                <div className="flex items-center justify-between gap-2 text-[9px] font-bold tracking-[0.18em] text-paint">
                   <span>GROUND WEAPON</span><span className="text-bone/55">{pickup.mode === "add" ? "ADD" : pickup.mode === "replace" ? "REPLACE" : "SWAP"}</span>
                 </div>
-                <p className="mt-0.5 truncate text-lg leading-tight font-bold font-stretch-semi-expanded">{pickup.name}</p>
-                <p className="truncate text-[11px] font-medium tracking-wide text-bone/65">{pickup.detail || "STANDARD CONFIGURATION"} <span className="mx-1 text-paint/70">/</span> {pickup.mag} + {pickup.reserve} ROUNDS</p>
-                <p className="mt-1 truncate text-[10px] font-semibold tracking-wide text-ash">{pickup.drop ? `${pickup.mode === "replace" ? "REPLACING" : "DROPPING"}: ` : ""}<span className="text-bone/70">{pickup.drop || "ADDS TO LOADOUT"}</span></p>
+                <p className="mt-0.5 truncate text-[17px] leading-tight font-bold font-stretch-semi-expanded">{pickup.name}</p>
+                <p className="truncate text-[10px] font-medium tracking-wide text-bone/65">{pickup.detail || "STANDARD CONFIGURATION"}</p>
+                <div className="mt-1 flex min-w-0 items-center gap-2 text-[9px] font-bold tracking-wide text-ash">
+                  <span className="shrink-0">{pickup.mag} / {pickup.reserve} ROUNDS</span>
+                  <span className="truncate text-bone/65">{pickup.drop ? `${pickup.mode === "replace" ? "REPLACES" : "DROPS"} ${pickup.drop}` : "ADDS TO LOADOUT"}</span>
+                </div>
               </div>
-              <div className="flex w-[75px] shrink-0 flex-col items-center justify-center gap-1 border-l border-bone/10 bg-black/20 px-2">
+              <div className="flex w-[66px] shrink-0 flex-col items-center justify-center gap-1 border-l border-bone/10 bg-black/20 px-1.5">
                 {!touch ? <Key>{keyLabel(game.input.bind.pickup)}</Key> : <span className="rounded-xs border border-paint/60 px-2 py-0.5 text-[10px] font-bold tracking-widest text-paint">TAP</span>}
-                <span className="text-center text-[9px] font-extrabold tracking-[0.14em] text-bone">PICK UP</span>
+                <span className="text-center text-[8px] font-extrabold tracking-[0.14em] text-bone">PICK UP</span>
               </div>
             </div>
             <div className="flex h-[3px] justify-end bg-bone/10"><div className="w-[26%] bg-paint" /></div>
