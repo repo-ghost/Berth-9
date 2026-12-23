@@ -1893,7 +1893,7 @@ export class Game {
     // Match the NPC's currently visible weapon (officer sidearm or downed
     // last-stand sidearm included), keeping its actual attachments and ammo.
     const slot = e.equippedSlot;
-    const loadout = slot === 0 ? e.carbine : e.pistol;
+    const loadout = slot === 0 ? e.carbine : slot === 1 ? e.pistol : e.eagle;
     this.dropWeapon(slot, e.pos, { ...e.equippedAmmo }, loadout);
   }
 

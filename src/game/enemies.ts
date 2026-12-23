@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { Audio } from "./audio";
+import { BASE_EAGLE, eagleSpec, type EagleLoadout } from "./eagle";
 import { carbineMods, pistolMods, type CarbineLoadout, type PistolLoadout } from "./gun-loadouts";
 import type { Fx } from "./fx";
 import type { EnemyKind, Level } from "./levels";
@@ -57,10 +58,13 @@ export class Enemy {
   /** Weapon loadouts carried by this enemy; the selected one follows its visible weapon. */
   carbine: CarbineLoadout = ENEMY_CARBINE;
   pistol: PistolLoadout = ENEMY_PISTOL;
+  /** Knocked-down enemies draw the stock, no-attachment Desert Eagle. */
+  eagle: EagleLoadout = BASE_EAGLE;
   /** Whether the equipped weapon has already been laid on the ground. */
   weaponDropped = false;
   private carbineAmmo = { mag: 30, reserve: 90 };
   private pistolAmmo = { mag: 15, reserve: 45 };
+  private eagleAmmo = { mag: 7, reserve: 21 };
   private reloadT = 0;
   /** legged and fighting from the ground with a sidearm (last stand) */
   downed = false;
@@ -100,8 +104,8 @@ export class Enemy {
     this.m = { pos: this.pos, vel: this.vel, yaw: 0, pitch: 0, crouch: 0, downed: 0, aim: 0, kick: 0, jolt: new THREE.Vector3() };
   }
 
-  get equippedSlot() { return this.downed || this.kind === "officer" ? 1 : 0; }
-  get equippedAmmo() { return this.equippedSlot === 1 ? this.pistolAmmo : this.carbineAmmo; }
+  get equippedSlot() { return this.downed ? 2 : this.kind === "officer" ? 1 : 0; }
+  get equippedAmmo() { return this.equippedSlot === 2 ? this.eagleAmmo : this.equippedSlot === 1 ? this.pistolAmmo : this.carbineAmmo; }
 
   spawn(kind: EnemyKind, x: number, y: number, z: number, yaw: number, health: number, carbine: CarbineLoadout, pistol: PistolLoadout) {
     this.kind = kind;
@@ -111,6 +115,9 @@ export class Enemy {
     const pistolSize = Math.round(15 + (pistolMods(pistol).size ?? 0));
     this.carbineAmmo = { mag: Math.max(1, Math.round(rand(carbineSize * 0.45, carbineSize))), reserve: Math.round(rand(carbineSize, carbineSize * 3)) };
     this.pistolAmmo = { mag: Math.max(1, Math.round(rand(pistolSize * 0.45, pistolSize))), reserve: Math.round(rand(pistolSize, pistolSize * 3)) };
+    this.eagle = BASE_EAGLE;
+    const eagleSize = eagleSpec(this.eagle).size;
+    this.eagleAmmo = { mag: Math.max(1, Math.round(rand(eagleSize * 0.45, eagleSize))), reserve: Math.round(rand(eagleSize, eagleSize * 3)) };
     this.reloadT = 0;
     this.weaponDropped = false;
     this.body.outfit(kind);
@@ -181,8 +188,8 @@ export class Enemy {
     this.path = null;
     this.burst = 0;
     this.charge = 0;
-    this.rest = rand(0.5, 0.9); // a beat to get the pistol up
-    this.body.armPistol(true);
+    this.rest = rand(0.5, 0.9); // a beat to draw the Desert Eagle
+    this.body.armEagle();
   }
 
   update(dt: number, w: Squad) {
@@ -366,7 +373,7 @@ export class Enemy {
     if (this.reloadT > 0) {
       this.reloadT -= dt;
       if (this.reloadT <= 0) {
-        const size = this.equippedSlot === 1 ? Math.round(15 + (pistolMods(this.pistol).size ?? 0)) : Math.round(30 + (carbineMods(this.carbine).size ?? 0));
+        const size = this.equippedSlot === 2 ? eagleSpec(this.eagle).size : this.equippedSlot === 1 ? Math.round(15 + (pistolMods(this.pistol).size ?? 0)) : Math.round(30 + (carbineMods(this.carbine).size ?? 0));
         const loaded = Math.min(size - ammo.mag, ammo.reserve);
         ammo.mag += loaded;
         ammo.reserve -= loaded;
@@ -591,7 +598,7 @@ export class Squad {
     const d = dir.length();
     dir.divideScalar(d);
     const muffled = e.sees ? 0 : 0.6;
-    this.audio.play(e.kind === "rusher" ? "enemyShotgun" : e.kind === "marksman" ? "enemyLong" : "enemy", { at: from, gain: e.kind === "marksman" ? 1.3 : 0.95, rate: rand(0.95, 1.05) * (e.kind === "heavy" ? 0.88 : 1) * (e.downed ? 1.18 : 1) * (e.kind === "officer" ? 1.18 : e.kind === "grenadier" ? 0.92 : e.kind === "pointman" ? 1.12 : 1), echo: 0.4, muffled });
+    this.audio.play(e.equippedSlot === 2 ? "eagle" : e.kind === "rusher" ? "enemyShotgun" : e.kind === "marksman" ? "enemyLong" : "enemy", { at: from, gain: e.equippedSlot === 2 ? 0.82 : e.kind === "marksman" ? 1.3 : 0.95, rate: rand(0.95, 1.05) * (e.kind === "heavy" ? 0.88 : 1) * (e.downed ? 1.18 : 1) * (e.kind === "officer" ? 1.18 : e.kind === "grenadier" ? 0.92 : e.kind === "pointman" ? 1.12 : 1), echo: 0.4, muffled });
     this.fx.muzzle(from, b.aimDir, e.kind === "marksman" ? 1.4 : e.kind === "rusher" ? 1.25 : 1);
     if (landed) {
       const to = this.tmp.copy(this.eye).addScaledVector(dir, -0.4);

@@ -901,7 +901,7 @@ export function buildEagle(loadout: import("./eagle").EagleLoadout, extras: GunE
 }
 
 /** Rifle carried by the enemy: curved magazine, timber furniture, one merged mesh. Metres, grip at the origin. */
-export function buildEnemyRifle(kind: "rifle" | "shotgun" | "long" | "lmg" | "pistol" | "launcher" | "smg") {
+export function buildEnemyRifle(kind: "rifle" | "shotgun" | "long" | "lmg" | "pistol" | "eagle" | "launcher" | "smg") {
   const b = new Batch();
   b.origin = new THREE.Matrix4().makeScale(MM, MM, MM);
   const steel = 0x1c1d1f;
@@ -914,6 +914,21 @@ export function buildEnemyRifle(kind: "rifle" | "shotgun" | "long" | "lmg" | "pi
     add([[-25, 20], [-55, 18], [-70, -74], [-38, -80]], 10, 3, 0x1c1a17);
     tube(6, 120, 205, 40, steel);
     b.box(8, 12, 8, 0, 66, -150, steel);
+    return b.build(true);
+  }
+  if (kind === "eagle") {
+    // Oversized .50-caliber sidearm: broad square slide, long barrel, heavy grip.
+    add([[-56, 18], [-57, 60], [-50, 68], [132, 68], [146, 59], [146, 20]], 13, 2, 0x292a2d);
+    add([[-20, 21], [-53, 18], [-74, -72], [-68, -82], [-39, -86], [-31, -80], [-20, -39]], 12, 3, 0x111315);
+    add([[-45, -45], [-65, -94], [-58, -112], [-40, -116], [-34, -106], [-30, -72]], 8, 3, 0x17191b);
+    tube(6.8, 132, 213, 43, 0x77797c);
+    b.box(9, 13, 7, 0, 70, -151, 0x17191b);
+    b.box(8, 3, 42, 0, 70, 28, 0x55575a);
+    b.box(2, 14, 3, 0, 77, -139, 0x141618);
+    for (let i=0;i<6;i++) b.box(2, 13, 2, 0, 62, -38-i*5, 0x77797c);
+    // Thick flared magazine floor and a simple trigger guard make the profile read at distance.
+    add([[-80, -111], [-74, -124], [-32, -129], [-28, -117]], 9, 3, 0x202225);
+    add([[-7, 20], [18, 18], [18, -6], [7, -22], [-3, -21], [5, -7], [8, 11]], 3.2, 2, 0x55575a);
     return b.build(true);
   }
   if (kind === "launcher") {

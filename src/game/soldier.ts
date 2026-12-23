@@ -489,8 +489,10 @@ export interface Wardrobe {
   /** riot shield carried by shield bearers */
   shield: THREE.BufferGeometry;
   shieldMat: THREE.MeshStandardMaterial;
-  /** sidearm drawn by legged soldiers fighting from the ground */
+  /** officer sidearm and service pistol */
   pistol: THREE.BufferGeometry;
+  /** heavier sidearm drawn by legged soldiers fighting from the ground */
+  eagle: THREE.BufferGeometry;
 }
 
 /** Sculpts every outfit up front. Takes a moment, so it reports back between them. */
@@ -509,6 +511,7 @@ export async function buildWardrobe(fine: boolean, tick: () => Promise<void>): P
     }
   }
   const pistol = buildEnemyRifle("pistol");
+  const eagle = buildEnemyRifle("eagle");
   return {
     bodies,
     distant,
@@ -527,6 +530,7 @@ export async function buildWardrobe(fine: boolean, tick: () => Promise<void>): P
     shield: new THREE.BoxGeometry(0.62, 1.1, 0.045),
     shieldMat: new THREE.MeshStandardMaterial({ color: 0x17191c, roughness: 0.7, metalness: 0.15 }),
     pistol,
+    eagle,
   };
 }
 
@@ -707,6 +711,13 @@ export class Soldier {
     if (on) this.shield.visible = false;
   }
 
+  /** Legged enemies draw the heavier Desert Eagle rather than the officer's P2. */
+  armEagle() {
+    this.sidearm = true;
+    this.gun.geometry = this.w.eagle;
+    this.shield.visible = false;
+  }
+
   /** Hides the held mesh once the separate world pickup has been spawned. */
   releaseWeapon() {
     this.gun.visible = false;
@@ -871,7 +882,7 @@ export class Soldier {
     m.scale(v().set(s, s, s));
     m.setPosition(o);
     this.gun.matrixWorldNeedsUpdate = true;
-    const len = this.sidearm ? 0.26 : this.kind === "marksman" ? 0.69 : this.kind === "rusher" ? 0.48 : this.kind === "grenadier" ? 0.46 : this.kind === "pointman" ? 0.45 : 0.53;
+    const len = this.sidearm ? 0.29 : this.kind === "marksman" ? 0.69 : this.kind === "rusher" ? 0.48 : this.kind === "grenadier" ? 0.46 : this.kind === "pointman" ? 0.45 : 0.53;
     this.muzzle.copy(o).addScaledVector(dir, len * s).addScaledVector(y, 0.048 * s);
   }
 
