@@ -97,6 +97,8 @@ export interface Weapon {
   laser: THREE.Object3D | null;
   /** eye line height above the bore, metres */
   sight: number;
+  /** camera-to-rear-lens distance while aiming through a magnified optic */
+  eyeRelief?: number;
   materials: THREE.MeshStandardMaterial[];
 }
 
@@ -452,7 +454,7 @@ export function buildCarbine(loadout: CarbineLoadout = BASE_CARBINE, extras: Gun
   const port = mark(20, 5, 46);
   if (laser) root.add(laser);
   root.add(muzzle, port);
-  return { root, bolt, mag, trigger, muzzle, port, laser, sight: loadout.optic === "scope" ? 51 * MM : loadout.optic === "holo" ? 70 * MM : 34 * MM, materials: Object.values(mats) };
+  return { root, bolt, mag, trigger, muzzle, port, laser, sight: loadout.optic === "scope" ? 51 * MM : loadout.optic === "holo" ? 70 * MM : 34 * MM, eyeRelief: loadout.optic === "scope" ? 0.24 : undefined, materials: Object.values(mats) };
 }
 
 /** Service pistol with tritium sights. */
@@ -785,7 +787,7 @@ export function buildEagle(loadout: import("./eagle").EagleLoadout, extras: GunE
   root.add(bolt,mag,trigger);
   const muzzle = mark(0,2,muzzleF), port = mark(14,10,48);
   root.add(muzzle,port);
-  return { root, bolt, mag, trigger, muzzle, port, laser, sight:29.2*MM, materials:Object.values(mats) };
+  return { root, bolt, mag, trigger, muzzle, port, laser, sight:29.2*MM, eyeRelief: loadout.optic === "scope" || loadout.optic === "long" ? 0.24 : undefined, materials:Object.values(mats) };
 }
 
 /** Rifle carried by the enemy: curved magazine, timber furniture, one merged mesh. Metres, grip at the origin. */
