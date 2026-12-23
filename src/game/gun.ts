@@ -454,7 +454,8 @@ export function buildCarbine(loadout: CarbineLoadout = BASE_CARBINE, extras: Gun
   const port = mark(20, 5, 46);
   if (laser) root.add(laser);
   root.add(muzzle, port);
-  return { root, bolt, mag, trigger, muzzle, port, laser, sight: loadout.optic === "scope" ? 51 * MM : loadout.optic === "holo" ? 70 * MM : 34 * MM, eyeRelief: loadout.optic === "scope" ? 0.24 : undefined, materials: Object.values(mats) };
+  const sight = loadout.optic === "scope" ? 51 : loadout.optic === "holo" ? 70 : loadout.optic === "dot" ? 44 : 34;
+  return { root, bolt, mag, trigger, muzzle, port, laser, sight: sight * MM, eyeRelief: loadout.optic === "scope" ? 0.19 : undefined, materials: Object.values(mats) };
 }
 
 /** Service pistol with tritium sights. */
@@ -573,7 +574,7 @@ export function buildPistol(loadout: PistolLoadout = BASE_PISTOL, extras: GunExt
   const muzzle = mark(0, 2, pistolMuzzleF);
   const port = mark(12, 14, 20);
   root.add(muzzle, port);
-  return { root, bolt, mag, trigger, muzzle, port, laser, sight: (loadout.optic === "irons" ? 20.4 : 29) * MM, materials: Object.values(mats) };
+  return { root, bolt, mag, trigger, muzzle, port, laser, sight: (loadout.optic === "irons" ? 20.4 : 27) * MM, materials: Object.values(mats) };
 }
 
 /**
@@ -787,7 +788,9 @@ export function buildEagle(loadout: import("./eagle").EagleLoadout, extras: GunE
   root.add(bolt,mag,trigger);
   const muzzle = mark(0,2,muzzleF), port = mark(14,10,48);
   root.add(muzzle,port);
-  return { root, bolt, mag, trigger, muzzle, port, laser, sight:29.2*MM, eyeRelief: loadout.optic === "scope" || loadout.optic === "long" ? 0.24 : undefined, materials:Object.values(mats) };
+  const scopeRelief = loadout.optic === "scope" ? 0.19 : loadout.optic === "long" ? 0.21 : undefined;
+  const sight = loadout.optic === "none" ? 22.3 : 31.5;
+  return { root, bolt, mag, trigger, muzzle, port, laser, sight: sight * MM, eyeRelief: scopeRelief, materials:Object.values(mats) };
 }
 
 /** Rifle carried by the enemy: curved magazine, timber furniture, one merged mesh. Metres, grip at the origin. */
