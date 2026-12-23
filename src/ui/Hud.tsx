@@ -60,6 +60,7 @@ export function Hud({ game, touch }: { game: Game; touch: boolean }) {
   const [strike, setStrike] = useState({ kills: 0, need: 7 });
   const [hint, setHint] = useState("");
   const [pickup, setPickup] = useState<PickupInfo | null>(null);
+  const [stationNear, setStationNear] = useState(false);
 
   useEffect(() => {
     let n = 0;
@@ -132,6 +133,7 @@ export function Hud({ game, touch }: { game: Game; touch: boolean }) {
       put("hint", v.hint, () => setHint(v.hint));
       const prompt = v.pickup ? JSON.stringify(v.pickup) : "";
       put("pickup", prompt, () => setPickup(v.pickup ? { ...v.pickup } : null));
+      put("stationNear", v.stationNear ? 1 : 0, () => setStationNear(v.stationNear));
     });
   }, [game]);
 
@@ -179,6 +181,23 @@ export function Hud({ game, touch }: { game: Game; touch: boolean }) {
               </div>
             </div>
             <div className="flex h-[3px] justify-end bg-bone/10"><div className="w-[26%] bg-paint" /></div>
+          </div>
+        )}
+
+        {stationNear && !paused && (
+          <div className={cn("absolute left-1/2 z-10 w-[min(92vw,350px)] -translate-x-1/2", touch ? "bottom-[21%]" : "bottom-[18%]")}>
+            <div className="flex min-h-14 items-center gap-3 border border-paint/55 bg-[#111517]/95 px-3 py-2 shadow-[0_10px_32px_rgba(0,0,0,0.55)] backdrop-blur-md">
+              <span className="flex size-9 shrink-0 items-center justify-center border border-bone/15 bg-bone/[0.05] text-paint">
+                <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+                  <rect x="3" y="4" width="18" height="13" rx="1.5" /><path d="M2 20h20M8 17l-1 3m9-3 1 3M7 8h10M7 11h6" />
+                </svg>
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[9px] font-bold tracking-[0.18em] text-paint">RANGE ARMORY</span>
+                <span className="block truncate text-sm font-bold text-bone">Open laptop · guns, grenades & bot setup</span>
+              </span>
+              {!touch ? <Key>{keyLabel(game.input.bind.pickup)}</Key> : <span className="text-[9px] font-extrabold tracking-widest text-paint">USE BUTTON</span>}
+            </div>
           </div>
         )}
 
