@@ -399,7 +399,7 @@ export function buildPistol(): Weapon {
  */
 export function buildEagle(loadout: import("./eagle").EagleLoadout): Weapon {
   const mats = banks();
-  const muzzleF = loadout.barrel === "long" ? 144 : loadout.barrel === "threaded" ? 128 : loadout.barrel === "muzzle" ? 126 : 108;
+  const muzzleF = loadout.barrel === "long" ? 144 : loadout.barrel === "threaded" ? 128 : loadout.barrel === "muzzle" ? 126 : loadout.barrel === "suppressor" ? 158 : 108;
   const chrome = 0xc9c6bd, bright = 0xe0ded7, dark = 0x202225, black = 0x090a0b;
   const frame = new Kit(mats);
   // Alloy frame/dust cover with a rounded, tapered nose and the open trigger guard.
@@ -481,30 +481,48 @@ export function buildEagle(loadout: import("./eagle").EagleLoadout): Weapon {
     slide.bx("steel", 21, 20, 28, 0, 2, 112, dark, 2);
     slide.bx("steel", 23, 21, 3, 0, 2, 126, 0x4a4b4d, 0.8);
     for (const x of [-10,10]) for (const u of [-4,5]) slide.bx("steel", 2.4, 5, 11, x, u+2, 112, black, 0.9, 0.15);
+  } else if (loadout.barrel === "suppressor") {
+    // Full-size sound moderator: stepped alloy tube, knurled locking collar, and recessed bore.
+    slide.la("steel", [[7.4,103],[11.5,105],[12.8,110],[12.8,151],[11.8,156],[10.2,160],[0,160]], 0x272a2d, 0, 2, 0, 32);
+    for (const f of [108,111,148,151]) slide.rod("steel", 13.1, f, f+1.2, 0x4a4c4f, 0, 2, 32, 0.15);
+    slide.la("steel", [[0,160],[9.5,160],[9.5,161],[0,161]], 0x111315, 0, 2, 0, 32);
+    for (let i=0;i<12;i++) slide.bx("steel", 0.9, 2, 27, -7+i*1.27, 15, 128, 0x3b3e41, 0.35);
   }
 
-  // Optics: compact reflex bodies or a proper 2x tube, objective bells, glass faces, turrets and rings.
-  if (loadout.optic === "dot" || loadout.optic === "micro") {
-    const micro = loadout.optic === "micro", w = micro ? 34 : 42;
+  // Reflex units have a real-height hood and upright tinted window, rather than a flat rail plaque.
+  if (loadout.optic === "dot" || loadout.optic === "micro" || loadout.optic === "holo") {
+    const micro = loadout.optic === "micro", holo = loadout.optic === "holo", w = holo ? 38 : micro ? 34 : 42;
     slide.bx("alloy", w+5, 3.2, 34, 0, 19.7, 7, 0x3d3f43, 1.1);
-    slide.bx("steel", w, 18, 31, 0, 29.2, 7, dark, 2);
-    slide.bx("steel", w-8, 2.5, 3, 0, 28.5, 22, 0x59616a, 0.7);
+    slide.bx("steel", w, holo ? 25 : 20, 31, 0, 31, 7, dark, 2.2);
+    slide.bx("steel", 2, holo ? 18 : 14, holo ? 22 : 18, 0, 32, 21, 0x294656, 0.6);
+    slide.bx("steel", 2, holo ? 18 : 14, holo ? 22 : 18, 0, 32, -7, 0x294656, 0.6);
     slide.rod("steel", 8.5, 21, 22.8, 0x293640, 0, 29, 28);
     slide.rod("steel", 8.5, -8.8, -7, 0x293640, 0, 29, 28);
-    slide.bx("steel", 10, 5, 7, 0, 39, 7, 0x414347, 1);
-    slide.bx("steel", 7, 3, 7, 0, 39, 7, 0x77797a, 0.8);
-  } else if (loadout.optic === "long") {
-    slide.rod("steel", 5.7, -36, 34, 0x34373a, 0, 29, 32);
-    slide.rod("steel", 8.6, 31, 45, dark, 0, 29, 32);
-    slide.rod("steel", 8.2, -48, -34, dark, 0, 29, 32);
-    slide.rod("steel", 12.5, 39, 47, 0x3e4246, 0, 29, 32);
-    slide.rod("steel", 11, -51, -43, 0x3e4246, 0, 29, 32);
-    slide.rod("steel", 7.6, 43, 44.5, 0x293640, 0, 29, 32);
-    slide.rod("steel", 6.8, -48.5, -47, 0x293640, 0, 29, 32);
-    // elevation and windage turrets
-    slide.rod("steel", 5.5, -1, 5, 0x515357, 0, 42, 24);
-    slide.la("steel", [[0,-1],[4,-1],[4,5],[0,5]], 0x515357, 11, 29, 2, 24, 0, 0, Math.PI/2);
-    for (const f of [-29,25]) slide.bx("alloy", 16, 3, 20, 0, 20, f, 0x44464a, 1);
+    slide.bx("steel", 10, 5, 7, 0, 42, 7, 0x414347, 1);
+    slide.bx("steel", 7, 3, 7, 0, 44, 7, 0x77797a, 0.8);
+    slide.bx("steel", 3, 2, 4, 0, 42, 7, 0x5f7658, 0.4);
+  } else if (loadout.optic === "long" || loadout.optic === "scope") {
+    // A properly round scope: tapered bells, raised tube, front/rear glass, rings and capped turrets.
+    const magnified = loadout.optic === "scope";
+    const rear = magnified ? -49 : -41, front = magnified ? 49 : 41;
+    const tubeR = magnified ? 6.8 : 5.9, bellR = magnified ? 12.2 : 10.6;
+    slide.rod("steel", tubeR, rear+8, front-8, 0x34373a, 0, 31.5, 32);
+    slide.la("steel", [[tubeR,rear+10],[tubeR+0.5,rear+5],[tubeR+2,rear+2],[bellR-1,rear],[bellR,rear+4],[bellR-1,rear+7],[tubeR+1,rear+9]], 0x3e4246, 0, 31.5, 0, 32);
+    slide.la("steel", [[tubeR,front-10],[tubeR+0.5,front-5],[tubeR+2,front-2],[bellR-1,front],[bellR,front+5],[bellR-1,front+8],[tubeR+1,front+10]], 0x3e4246, 0, 31.5, 0, 32);
+    // Blue-green coated objective and ocular lenses sit inside raised protective rims.
+    slide.la("steel", [[0,rear],[bellR-1,rear],[bellR-1,rear+0.8],[0,rear+0.8]], 0x2b5265, 0, 31.5, 0, 32);
+    slide.la("steel", [[0,front+7],[bellR-1,front+7],[bellR-1,front+7.8],[0,front+7.8]], 0x315c70, 0, 31.5, 0, 32);
+    // Four thick tube collars read as actual circular mounting rings, with a bridge and clamp feet.
+    for (const f of [-27,27]) {
+      slide.rod("steel", tubeR+3.4, f-2.2, f+2.2, 0x55575a, 0, 31.5, 32);
+      slide.bx("alloy", 19, 3.2, 15, 0, 20.2, f, 0x44464a, 1.3);
+      slide.bx("steel", 3.4, 7, 10, 0, 24, f, 0x515357, 1);
+    }
+    // Elevation turret on top and windage drum on the right flank.
+    slide.la("steel", [[0,-3],[5.8,-3],[6.4,-1],[6.4,5],[5.5,7],[0,7]], 0x515357, 0, 42, 0, 28, Math.PI/2);
+    slide.la("steel", [[0,-3],[5,-3],[5.6,-1],[5.6,5],[4.8,7],[0,7]], 0x515357, 11, 31.5, 1, 28, 0, Math.PI/2);
+    for (let i=0;i<8;i++) slide.bx("steel", 1.2, 2.2, 2.2, -5+i*1.4, 49, 1, 0x77797a, 0.4);
+    slide.bx("steel", 18, 2.2, 7, 0, 18.7, 0, 0x55575a, 0.8);
   }
   const bolt = slide.done();
   const bead = new THREE.SphereGeometry(0.85*MM, 12, 8);
@@ -515,9 +533,9 @@ export function buildEagle(loadout: import("./eagle").EagleLoadout): Weapon {
 
   // Magazine: machined side ribs, witness marks and a loadout-specific flared floorplate.
   const magazine = new Kit(mats);
-  const magEnd = loadout.mag === "heavy" ? -158 : loadout.mag === "l" ? -144 : -128;
+  const magEnd = loadout.mag === "extended" ? -178 : loadout.mag === "heavy" ? -158 : loadout.mag === "l" ? -144 : -128;
   magazine.pr("steel", [[-31,-40],[-62,-37],[-81,magEnd],[-47,magEnd-4]], 10.2, 1.8, 0x34363a);
-  magazine.pr("poly", [[-92,magEnd-1],[-91,magEnd-11],[-39,magEnd-15],[-36,magEnd-5]], loadout.mag === "heavy" ? 15 : 13.8, 2, 0x111214);
+  magazine.pr("poly", [[-92,magEnd-1],[-91,magEnd-11],[-39,magEnd-15],[-36,magEnd-5]], loadout.mag === "heavy" || loadout.mag === "extended" ? 15 : 13.8, 2, 0x111214);
   for (const x of [-9.7,9.7]) {
     for (let i=0;i<8;i++) magazine.bx("steel", 1.5, 9, 52, x, -58-i*9, -60-i*5.7, 0x53555a, 0.5);
     for (let i=0;i<4;i++) magazine.bx("steel", 2, 2.4, 10, x, -68-i*13, -49-i*9, 0x817450, 0.8);
