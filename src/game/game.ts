@@ -59,6 +59,7 @@ export interface Report {
 export interface Shown {
   phase: Phase;
   paused: boolean;
+  training: boolean;
   /** 0 to 1 */
   loading: number;
   loadingText: string;
@@ -114,6 +115,22 @@ export interface PickupInfo {
   reserve: number;
   drop: string;
   mode: "add" | "swap" | "replace";
+}
+
+interface TrainingTarget {
+  x: number;
+  z: number;
+  yaw: number;
+  width: number;
+  bottom: number;
+  top: number;
+  distance: number;
+}
+interface TrainingHit extends TrainingTarget {
+  t: number;
+  xHit: number;
+  yHit: number;
+  zHit: number;
 }
 
 /* ------------------------------------------------------------------ weapons */
@@ -286,6 +303,9 @@ export class Game {
 
   // run state
   private level: Level = LEVELS[0];
+  private training = false;
+  private trainingRoot: THREE.Group | null = null;
+  private trainingTargets: TrainingTarget[] = [];
   private score = 0;
   private startScore = 0;
   private best: number;
@@ -408,6 +428,7 @@ export class Game {
     this.shown = {
       phase: "load",
       paused: false,
+      training: false,
       loading: 0,
       loadingText: "Starting",
       picked: 1,
@@ -797,6 +818,8 @@ export class Game {
 
   toMenu() {
     if (this.score > this.best) this.keep();
+    this.training = false;
+    if (this.trainingRoot) this.trainingRoot.visible = false;
     this.input.active = false;
     this.input.release();
     this.input.uncapture();
@@ -817,7 +840,86 @@ export class Game {
     this.direct(picked);
     this.blend = null;
     this.idle(0);
-    if (this.shown.phase !== "load") this.set({ phase: "menu", paused: false, report: null, best: this.best });
+    if (this.shown.phase !== "load") this.set({ phase: "menu", paused: false, training: false, report: null, best: this.best });
+  }
+
+  /** Adds a small set of paper targets in clear lanes in front of the spawn. */
+  private showTrainingTargets() {
+    if (!this.trainingRoot) {
+      const root = (this.trainingRoot = new THREE.Group());
+      root.name = "training-ground-targets";
+      const start = this.world.start;
+      const yaw = start.yaw;
+      const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+      const rx = Math.cos(yaw), rz = -Math.sin(yaw);
+      const distances = [8, 16, 28, 40];
+      const lanes = [-5, 4, -7, 7];
+      const laneChoices = [-7, -5, -3, 3, 5, 7, 0];
+      for (let i=0;i<distances.length;i++) {
+        const wanted = distances[i];
+        const options = [lanes[i], ...laneChoices.filter((v) => v !== lanes[i])];
+        let x = start.x + fx * wanted + rx * options[0];
+        let z = start.z + fz * wanted + rz * options[0];
+        let distance = Math.hypot(x - start.x, z - start.z);
+        const eye = new THREE.Vector3(start.x, 1.55, start.z);
+        for (const offset of options) {
+          const tx = start.x + fx * wanted + rx * offset;
+          const tz = start.z + fz * wanted + rz * offset;
+          const dx = tx - start.x, dz = tz - start.z;
+          const len = Math.hypot(dx, dz);
+          const ray = new THREE.Vector3(dx / len, (1.5 - eye.y) / len, dz / len).normalize();
+          if (Math.abs(tx) > 31 || Math.abs(tz) > 25.5 || this.world.phys.cast(eye.x, eye.y, eye.z, ray.x, ray.y, ray.z, len - 0.7)) continue;
+          x = tx;
+          z = tz;
+          distance = len;
+          break;
+        }
+        const normalX = start.x - x, normalZ = start.z - z;
+        const targetYaw = Math.atan2(normalX, normalZ);
+        const width = wanted > 24 ? 0.64 : 0.76;
+        const bottom = 0.74, height = 1.38, top = bottom + height;
+        const group = new THREE.Group();
+        group.position.set(x, 0, z);
+        group.rotation.y = targetYaw;
+        const stand = new THREE.Mesh(new THREE.BoxGeometry(0.055, 1.1, 0.055), new THREE.MeshStandardMaterial({ color: 0x323536, roughness: 0.8, metalness: 0.45 }));
+        stand.position.set(0, 0.55, -0.09);
+        group.add(stand);
+        const feet = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.06, 0.24), new THREE.MeshStandardMaterial({ color: 0x272a2c, roughness: 0.8, metalness: 0.4 }));
+        feet.position.set(0, 0.05, -0.09);
+        group.add(feet);
+        const board = new THREE.Mesh(new THREE.BoxGeometry(width, height, 0.055), new THREE.MeshStandardMaterial({ color: 0x25282a, roughness: 0.88, metalness: 0.12 }));
+        board.position.set(0, bottom + height / 2, 0);
+        group.add(board);
+        const paper = new THREE.Mesh(new THREE.PlaneGeometry(width - 0.045, height - 0.045), new THREE.MeshBasicMaterial({ color: 0xd8d4c9, toneMapped: false }));
+        paper.position.set(0, bottom + height / 2, 0.03);
+        group.add(paper);
+        const rings: [number, number][] = [[0.27,0x171a1b],[0.21,0xe7e1d2],[0.15,0xa52d25],[0.085,0x141719],[0.035,0xe5aa32]];
+        for (let j=0;j<rings.length;j++) {
+          const [radius,color] = rings[j];
+          const circle = new THREE.Mesh(new THREE.CircleGeometry(radius, 28), new THREE.MeshBasicMaterial({ color, toneMapped: false }));
+          circle.position.set(0, 1.43, 0.034 + j * 0.001);
+          group.add(circle);
+        }
+        const label = document.createElement("canvas");
+        label.width = 192; label.height = 56;
+        const ctx = label.getContext("2d");
+        if (ctx) {
+          ctx.fillStyle = "#171a1b"; ctx.fillRect(0, 0, label.width, label.height);
+          ctx.strokeStyle = "#d99e2b"; ctx.lineWidth = 4; ctx.strokeRect(2, 2, label.width-4, label.height-4);
+          ctx.fillStyle = "#f1ece0"; ctx.font = "bold 30px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+          ctx.fillText(`${Math.round(distance)} M`, label.width/2, label.height/2);
+        }
+        const labelTexture = new THREE.CanvasTexture(label);
+        labelTexture.colorSpace = THREE.SRGBColorSpace;
+        const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.72, 0.21), new THREE.MeshBasicMaterial({ map: labelTexture, toneMapped: false }));
+        sign.position.set(0, top + 0.15, 0.034);
+        group.add(sign);
+        root.add(group);
+        this.trainingTargets.push({ x, z, yaw: targetYaw, width, bottom, top, distance });
+      }
+      this.scene.add(root);
+    }
+    this.trainingRoot.visible = true;
   }
 
   /** Moves the menu's clock to another level. The port relights as the night passes. */
@@ -943,18 +1045,23 @@ export class Game {
     return this.modified(SPECS[1], buildMods("p2", this.gunBuilds.p2));
   }
 
-  /** New run from the chosen hour. */
-  begin(n: number) {
+  /** Starts a normal run from the chosen hour. */
+  begin(n: number, training = false) {
+    this.training = training;
     this.score = 0;
     this.taken = {};
     this.frags = 2;
     this.streak = 0;
     this.slot = 0;
     this.hasCarbine = this.hasPistol = this.hasEagle = true;
-    this.ammo = [...SPECS.map((_s, i) => ({ mag: this.spec(i).size, reserve: this.spec(i).reserve })), { mag: this.spec(2).size, reserve: this.spec(2).reserve }];
+    this.ammo = [...SPECS.map((_s, i) => ({ mag: this.spec(i).size, reserve: this.training ? Infinity : this.spec(i).reserve })), { mag: this.spec(2).size, reserve: this.training ? Infinity : this.spec(2).reserve }];
     this.eagle = legacyEagle(this.gunBuilds.eagle);
     this.clearDropped();
     this.enter(n);
+  }
+
+  beginTraining() {
+    this.begin(1, true);
   }
 
   /** Same level again with the score it was entered with. */
@@ -965,7 +1072,7 @@ export class Game {
     this.hasCarbine = this.hasPistol = this.hasEagle = true;
     this.eagle = legacyEagle(this.gunBuilds.eagle);
     this.frags = Math.max(this.frags, 2 + this.has("frags") * 2);
-    this.ammo = [...SPECS.map((_s, i) => ({ mag: this.spec(i).size, reserve: this.spec(i).reserve })), { mag: this.spec(2).size, reserve: this.spec(2).reserve }];
+    this.ammo = [...SPECS.map((_s, i) => ({ mag: this.spec(i).size, reserve: this.training ? Infinity : this.spec(i).reserve })), { mag: this.spec(2).size, reserve: this.training ? Infinity : this.spec(2).reserve }];
     this.clearDropped();
     this.enter(this.level.n);
   }
@@ -1001,7 +1108,9 @@ export class Game {
     this.untouched = true;
     this.clock = this.chain = this.chainT = this.slow = this.endT = 0;
     this.ended = "";
-    this.waiting = l.total;
+    this.waiting = this.training ? 0 : l.total;
+    if (this.training) this.showTrainingTargets();
+    else if (this.trainingRoot) this.trainingRoot.visible = false;
     this.spawnIn = 0.2;
     this.cool = this.bloom = this.climb = this.climbTo = this.drift = this.driftTo = this.trauma = 0;
     this.hurtK = this.shock = this.flash = this.roll = this.fall = 0;
@@ -1035,7 +1144,7 @@ export class Game {
     this.audio.play("deploy", { gain: 0.55, bus: "ui" });
     if (l.dark) this.audio.play("nvgOn", { delay: 0.5 });
     if (n > load().reached) store({ reached: n });
-    this.set({ phase: "play", paused: false, level: l, report: null });
+    this.set({ phase: "play", paused: false, training: this.training, level: l, report: null });
     this.emit({ type: "level", level: l });
   }
 
@@ -1231,7 +1340,7 @@ export class Game {
   /** Keeps hostiles coming until the level's count is used up. */
   private reinforce(dt: number) {
     const { squad, level } = this;
-    if (this.ended) return;
+    if (this.ended || this.training) return;
     const alive = squad.alive;
     squad.last = this.waiting === 0 && alive <= 2;
     if (this.waiting > 0) {
@@ -1502,13 +1611,30 @@ export class Game {
     fx.drop(vm.spot("port", this.b), v);
   }
 
+  private trainingHit(o: THREE.Vector3, d: THREE.Vector3, max: number): TrainingHit | null {
+    let nearest: TrainingHit | null = null;
+    for (const target of this.trainingTargets) {
+      const nx = Math.sin(target.yaw), nz = Math.cos(target.yaw);
+      const denominator = d.x * nx + d.z * nz;
+      if (Math.abs(denominator) < 1e-6) continue;
+      const t = ((target.x - o.x) * nx + (target.z - o.z) * nz) / denominator;
+      if (t <= 0 || t >= max || (nearest && t >= nearest.t)) continue;
+      const xHit = o.x + d.x * t, yHit = o.y + d.y * t, zHit = o.z + d.z * t;
+      const localX = (xHit - target.x) * Math.cos(target.yaw) - (zHit - target.z) * Math.sin(target.yaw);
+      if (Math.abs(localX) > target.width / 2 || yHit < target.bottom || yHit > target.top) continue;
+      nearest = { ...target, t, xHit, yHit, zHit };
+    }
+    return nearest;
+  }
+
   /** Follows one bullet to whatever it meets. */
   private trace(o: THREE.Vector3, d: THREE.Vector3, from: THREE.Vector3, damage: number, streak: boolean, range = 0) {
     const { world, squad, fx, audio } = this;
     const h = world.phys.cast(o.x, o.y, o.z, d.x, d.y, d.z, 140);
     const wall = h ? { t: h.t, nx: h.nx, ny: h.ny, nz: h.nz, box: h.box } : null;
     const max = wall ? wall.t : 140;
-    const hit = squad.hit(o, d, max);
+    const target = this.training ? this.trainingHit(o, d, max) : null;
+    const hit = squad.hit(o, d, target ? target.t : max);
     const end = new THREE.Vector3();
     if (hit?.blocked) {
       // round sparks off the shield plate: no damage, bearer barely flinches
@@ -1521,6 +1647,12 @@ export class Game {
       const far = hit.t > 45 * (1 + range / 100) ? 0.8 : 1;
       this.landed++;
       this.wound(hit.e, damage * far * (hit.zone === "head" ? HEAD : hit.zone === "limb" ? LIMB : hit.zone === "legs" ? LEGS : 1), hit.zone, hit.joint, end, d, "shot");
+    } else if (target) {
+      end.set(target.xHit, target.yHit, target.zHit);
+      this.landed++;
+      fx.strike(end, d, false);
+      audio.play("hitWood", { at: end, gain: 0.35, rate: rand(0.9, 1.1) });
+      this.emit({ type: "hit", kill: false, head: target.yHit > target.bottom + 1.04 });
     } else {
       const c = squad.corpse(o, d, max);
       end.copy(o).addScaledVector(d, c ? c.t : max);
@@ -1662,7 +1794,7 @@ export class Game {
 
   private hurt(damage: number, from: THREE.Vector3) {
     const p = this.player;
-    if (this.ended || this.shown.phase !== "play") return;
+    if (this.training || this.ended || this.shown.phase !== "play") return;
     if (this.input.touch) damage *= 0.8;
     p.hp -= damage;
     p.sinceHurt = 0;
@@ -2095,6 +2227,17 @@ export class Game {
     this.canvas.removeEventListener("webglcontextlost", this.lost);
     this.input.dispose();
     this.audio.dispose();
+    if (this.trainingRoot) {
+      this.trainingRoot.traverse((object) => {
+        if (!(object instanceof THREE.Mesh)) return;
+        object.geometry.dispose();
+        for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
+          if ("map" in material && material.map instanceof THREE.Texture) material.map.dispose();
+          material.dispose();
+        }
+      });
+      this.trainingRoot.removeFromParent();
+    }
     this.vm?.dispose();
     this.fx?.dispose();
     this.world?.dispose();

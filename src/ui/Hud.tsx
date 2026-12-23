@@ -107,7 +107,8 @@ export function Hud({ game, touch }: { game: Game; touch: boolean }) {
 
       shown = v.score < shown ? v.score : Math.min(v.score, shown + Math.max(4, (v.score - shown) * 9 * dt));
       put("score", Math.round(shown), () => score.current && (score.current.textContent = number(shown)));
-      put("left", v.left, () => left.current && (left.current.textContent = v.left === 1 ? "1 hostile left" : `${v.left} hostiles left`));
+      const training = game.shown.training;
+      put("left", `${v.left}:${training}`, () => left.current && (left.current.textContent = training ? "4 targets · ∞ ammo" : v.left === 1 ? "1 hostile left" : `${v.left} hostiles left`));
       const low = v.mag <= v.size * 0.25;
       put("mag", v.mag, () => mag.current && (mag.current.textContent = String(v.mag)));
       put("low", low ? 1 : 0, () => mag.current?.classList.toggle("text-flare", low));
@@ -146,7 +147,7 @@ export function Hud({ game, touch }: { game: Game; touch: boolean }) {
     [[keyLabel(b.melee)], "Melee"],
   ];
 
-  const { level, paused } = useGame(game);
+  const { level, paused, training } = useGame(game);
   const ready = strike.kills >= strike.need;
   return (
     <div className="over-scene pointer-events-none absolute inset-0 overflow-hidden pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] tabular-nums">
@@ -194,7 +195,7 @@ export function Hud({ game, touch }: { game: Game; touch: boolean }) {
           <span ref={score} className={cn("block leading-none font-bold font-stretch-semi-condensed", touch ? "text-3xl" : "text-5xl")}>
             0
           </span>
-          <span className={cn("mt-1.5 block font-semibold font-stretch-semi-condensed", touch ? "text-sm" : "text-lg")}>{`Level ${level.n}, ${level.name}`}</span>
+          <span className={cn("mt-1.5 block font-semibold font-stretch-semi-condensed", touch ? "text-sm" : "text-lg")}>{training ? "Training Ground" : `Level ${level.n}, ${level.name}`}</span>
         </div>
 
         {/* what the last kill was worth */}
