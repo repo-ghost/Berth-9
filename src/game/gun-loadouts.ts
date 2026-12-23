@@ -7,10 +7,13 @@ export interface GunMods {
   damage?: number;
   kick?: number;
   fov?: number;
+  range?: number;
+  reload?: number;
+  reserve?: number;
 }
 
 export type CarbineLoadout = {
-  optic: "holo" | "scope" | "irons";
+  optic: "holo" | "scope" | "irons" | "dot";
   barrel: "standard" | "compensator" | "suppressor";
   mag: "standard" | "extended";
   underbarrel: "laser" | "vertical";
@@ -49,7 +52,7 @@ export function carbineMods(loadout: CarbineLoadout): GunMods {
   const merge = (m: GunMods) => {
     for (const k of Object.keys(m) as (keyof GunMods)[]) mods[k] = k === "size" || k === "damage" ? (mods[k] ?? 0) + m[k]! : (mods[k] ?? 1) * m[k]!;
   };
-  merge(loadout.optic === "scope" ? { aimed: 0.72, hip: 1.18, raise: 1.14, fov: -7 } : loadout.optic === "irons" ? { aimed: 1.08, raise: 0.93 } : {});
+  merge(loadout.optic === "scope" ? { aimed: 0.72, hip: 1.18, raise: 1.14, fov: -7 } : loadout.optic === "irons" ? { aimed: 1.08, raise: 0.93 } : loadout.optic === "dot" ? { aimed: 0.96 } : {});
   merge(loadout.barrel === "compensator" ? { kick: 0.78, hip: 1.04 } : loadout.barrel === "suppressor" ? { kick: 0.9, hip: 0.98 } : {});
   merge(loadout.mag === "extended" ? { size: 10 } : {});
   merge(loadout.underbarrel === "vertical" ? { kick: 0.86, hip: 0.96 } : { hip: 0.94 });
@@ -70,7 +73,7 @@ export function pistolMods(loadout: PistolLoadout): GunMods {
 
 export function carbineLabel(loadout: CarbineLoadout) {
   const parts = [
-    loadout.optic === "holo" ? "Holographic sight" : loadout.optic === "scope" ? "3x scope" : "Iron sights",
+    loadout.optic === "holo" ? "Holographic sight" : loadout.optic === "scope" ? "3x scope" : loadout.optic === "dot" ? "Mini reflex" : "Iron sights",
     loadout.barrel === "compensator" ? "Compensator" : loadout.barrel === "suppressor" ? "Suppressor" : "Standard barrel",
     loadout.mag === "extended" ? "Extended magazine" : "Standard magazine",
     loadout.underbarrel === "vertical" ? "Vertical grip" : "Laser module",

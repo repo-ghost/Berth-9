@@ -1,12 +1,15 @@
 import * as THREE from "three";
 import type { Audio } from "./audio";
-import { carbineLoadoutFor, carbineMods, pistolLoadoutFor, pistolMods, type CarbineLoadout, type PistolLoadout } from "./gun-loadouts";
+import { carbineMods, pistolMods, type CarbineLoadout, type PistolLoadout } from "./gun-loadouts";
 import type { Fx } from "./fx";
 import type { EnemyKind, Level } from "./levels";
 import { clamp, damp, lerp, pick, rand, Spring, wrapAngle } from "./math";
 import type { Player } from "./player";
 import { Soldier, type HitZone, type Motion, type Wardrobe } from "./soldier";
 import type { World } from "./world";
+
+const ENEMY_CARBINE: CarbineLoadout = { optic: "irons", barrel: "standard", mag: "standard", underbarrel: "vertical" };
+const ENEMY_PISTOL: PistolLoadout = { optic: "irons", barrel: "standard", mag: "standard", grip: "standard" };
 
 interface Traits {
   health: number;
@@ -52,8 +55,8 @@ export class Enemy {
   /** still carrying ammunition the player can take */
   loot = false;
   /** Weapon loadouts carried by this enemy; the selected one follows its visible weapon. */
-  carbine: CarbineLoadout = carbineLoadoutFor();
-  pistol: PistolLoadout = pistolLoadoutFor();
+  carbine: CarbineLoadout = ENEMY_CARBINE;
+  pistol: PistolLoadout = ENEMY_PISTOL;
   /** Whether the equipped weapon has already been laid on the ground. */
   weaponDropped = false;
   private carbineAmmo = { mag: 30, reserve: 90 };
@@ -139,6 +142,13 @@ export class Enemy {
 
   get firing() {
     return this.burst > 0 || this.charge > 0;
+  }
+
+  hearShot(silenced: boolean) {
+    if (!this.alive || this.sees) return;
+    // A can keeps distant patrols from snapping to the shooter's position as quickly.
+    this.unseen = Math.min(this.unseen, silenced ? 2.8 : 0.75);
+    if (!silenced) this.rest = Math.min(this.rest, 0.2);
   }
 
   jolt(d: THREE.Vector3, k: number) {
@@ -531,9 +541,8 @@ export class Squad {
     const k = nav.nearest(best[0] + rand(-1.2, 1.2), best[1] + rand(-1.2, 1.2));
     const x = nav.x(k);
     const z = nav.z(k);
-    const carbine = carbineLoadoutFor();
-    const pistol = pistolLoadoutFor();
-    e.spawn(kind, x, nav.y[k], z, Math.atan2(x - this.player.pos.x, z - this.player.pos.z), this.level.health, carbine, pistol);
+    // Enemy weapons stay at their faction/model defaults; Gunsmith builds are player-only.
+    e.spawn(kind, x, nav.y[k], z, Math.atan2(x - this.player.pos.x, z - this.player.pos.z), this.level.health, ENEMY_CARBINE, ENEMY_PISTOL);
     return e;
   }
 

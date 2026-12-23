@@ -9,7 +9,7 @@ import { lockPhoneLandscape } from "./phone";
 const NIGHT = 12.5;
 
 /** Title screen. The levels sit on one night's timeline, and choosing one relights the port behind it. */
-export function Menu({ game, busy, onSheet }: { game: Game; busy: boolean; onSheet: (s: "settings" | "controls") => void }) {
+export function Menu({ game, busy, onSheet }: { game: Game; busy: boolean; onSheet: (s: "settings" | "controls" | "gunsmith") => void }) {
   const { picked, best } = useGame(game);
   const level = LEVELS[picked - 1];
 
@@ -48,6 +48,9 @@ export function Menu({ game, busy, onSheet }: { game: Game; busy: boolean; onShe
           <div className="mt-[min(32px,5vh)] flex flex-wrap gap-1.5">
             <Button game={game} look="solid" className="min-h-14 px-8 text-2xl font-bold [text-shadow:none]" onClick={() => { void lockPhoneLandscape(true); game.begin(picked); }}>
               Start level {picked}
+            </Button>
+            <Button game={game} className="min-h-14 px-6 text-xl" onClick={() => onSheet("gunsmith")}>
+              Loadout · Gunsmith
             </Button>
             <Button game={game} className="min-h-14 px-6 text-xl" onClick={() => onSheet("controls")}>
               Controls
