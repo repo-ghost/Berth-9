@@ -1852,10 +1852,12 @@ export class Game {
     return item;
   }
 
-  private dropEagle(e: Enemy) {
-    if (!e.eagle) return;
-    const size = eagleSpec(e.eagle).size;
-    this.dropWeapon(2, e.pos, { mag: Math.max(1, Math.round(size * rand(0.4, 1))), reserve: Math.round(rand(14, 28)) }, e.eagle);
+  private dropEnemyWeapon(e: Enemy) {
+    // Match the NPC's currently visible weapon (officer sidearm or downed
+    // last-stand sidearm included), keeping its actual attachments and ammo.
+    const slot = e.equippedSlot;
+    const loadout = slot === 0 ? e.carbine : e.pistol;
+    this.dropWeapon(slot, e.pos, { ...e.equippedAmmo }, loadout);
   }
 
   private clearDropped() {
@@ -1937,9 +1939,9 @@ export class Game {
     const p = this.player.pos;
     for (const e of this.squad.enemies) {
       if (e.alive || !e.body.body.visible || e.deadFor < 0.35) continue;
-      if (!e.eagleDropped) {
-        e.eagleDropped = true;
-        this.dropEagle(e);
+      if (!e.weaponDropped) {
+        e.weaponDropped = true;
+        this.dropEnemyWeapon(e);
       }
       if (!e.loot) continue;
       const c = e.body.chest;

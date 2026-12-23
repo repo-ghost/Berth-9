@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { Audio } from "./audio";
-import { loadoutFor, type EagleLoadout } from "./eagle";
+import { carbineLoadoutFor, carbineMods, pistolLoadoutFor, pistolMods, type CarbineLoadout, type PistolLoadout } from "./gun-loadouts";
 import type { Fx } from "./fx";
 import type { EnemyKind, Level } from "./levels";
 import { clamp, damp, lerp, pick, rand, Spring, wrapAngle } from "./math";
@@ -51,10 +51,14 @@ export class Enemy {
   sees = false;
   /** still carrying ammunition the player can take */
   loot = false;
-  /** Desert Eagle loadout this enemy carries; dropped on death */
-  eagle: EagleLoadout | null = null;
-  /** whether its Eagle has already been laid on the ground */
-  eagleDropped = false;
+  /** Weapon loadouts carried by this enemy; the selected one follows its visible weapon. */
+  carbine: CarbineLoadout = carbineLoadoutFor();
+  pistol: PistolLoadout = pistolLoadoutFor();
+  /** Whether the equipped weapon has already been laid on the ground. */
+  weaponDropped = false;
+  private carbineAmmo = { mag: 30, reserve: 90 };
+  private pistolAmmo = { mag: 15, reserve: 45 };
+  private reloadT = 0;
   /** legged and fighting from the ground with a sidearm (last stand) */
   downed = false;
   private downedT = 0;
@@ -93,10 +97,19 @@ export class Enemy {
     this.m = { pos: this.pos, vel: this.vel, yaw: 0, pitch: 0, crouch: 0, downed: 0, aim: 0, kick: 0, jolt: new THREE.Vector3() };
   }
 
-  spawn(kind: EnemyKind, x: number, y: number, z: number, yaw: number, health: number, eagle: EagleLoadout) {
+  get equippedSlot() { return this.downed || this.kind === "officer" ? 1 : 0; }
+  get equippedAmmo() { return this.equippedSlot === 1 ? this.pistolAmmo : this.carbineAmmo; }
+
+  spawn(kind: EnemyKind, x: number, y: number, z: number, yaw: number, health: number, carbine: CarbineLoadout, pistol: PistolLoadout) {
     this.kind = kind;
-    this.eagle = eagle;
-    this.eagleDropped = false;
+    this.carbine = carbine;
+    this.pistol = pistol;
+    const carbineSize = Math.round(30 + (carbineMods(carbine).size ?? 0));
+    const pistolSize = Math.round(15 + (pistolMods(pistol).size ?? 0));
+    this.carbineAmmo = { mag: Math.max(1, Math.round(rand(carbineSize * 0.45, carbineSize))), reserve: Math.round(rand(carbineSize, carbineSize * 3)) };
+    this.pistolAmmo = { mag: Math.max(1, Math.round(rand(pistolSize * 0.45, pistolSize))), reserve: Math.round(rand(pistolSize, pistolSize * 3)) };
+    this.reloadT = 0;
+    this.weaponDropped = false;
     this.body.outfit(kind);
     this.pos.set(x, y, z);
     this.vel.set(0, 0, 0);
@@ -339,6 +352,23 @@ export class Enemy {
 
   private shoot(dt: number, w: Squad, dist: number, off: number, t: Traits) {
     const reach = this.downed ? 26 : this.kind === "rusher" ? 10.5 : 70;
+    const ammo = this.equippedAmmo;
+    if (this.reloadT > 0) {
+      this.reloadT -= dt;
+      if (this.reloadT <= 0) {
+        const size = this.equippedSlot === 1 ? Math.round(15 + (pistolMods(this.pistol).size ?? 0)) : Math.round(30 + (carbineMods(this.carbine).size ?? 0));
+        const loaded = Math.min(size - ammo.mag, ammo.reserve);
+        ammo.mag += loaded;
+        ammo.reserve -= loaded;
+      }
+      return;
+    }
+    if (ammo.mag <= 0) {
+      this.burst = 0;
+      this.charge = 0;
+      if (ammo.reserve > 0) this.reloadT = 1.35;
+      return;
+    }
     if (this.charge > 0) {
       // marksman: the laser settles, then the shot
       this.charge -= dt;
@@ -387,6 +417,9 @@ export class Enemy {
   }
 
   private fire(w: Squad, dist: number, t: Traits) {
+    const ammo = this.equippedAmmo;
+    if (ammo.mag <= 0) return;
+    ammo.mag--;
     this.quiet = 0;
     this.kick = 1;
     const p = w.player;
@@ -422,8 +455,6 @@ export interface SquadHooks {
 export class Squad {
   readonly enemies: Enemy[] = [];
   level!: Level;
-  /** previous enemy's Eagle loadout, so consecutive spawns never match */
-  private lastEagle: EagleLoadout | null = null;
   readonly eye = new THREE.Vector3();
   /** false during the opening seconds and once the player is down */
   engaged = false;
@@ -500,9 +531,9 @@ export class Squad {
     const k = nav.nearest(best[0] + rand(-1.2, 1.2), best[1] + rand(-1.2, 1.2));
     const x = nav.x(k);
     const z = nav.z(k);
-    const eagle = loadoutFor(this.lastEagle);
-    this.lastEagle = eagle;
-    e.spawn(kind, x, nav.y[k], z, Math.atan2(x - this.player.pos.x, z - this.player.pos.z), this.level.health, eagle);
+    const carbine = carbineLoadoutFor();
+    const pistol = pistolLoadoutFor();
+    e.spawn(kind, x, nav.y[k], z, Math.atan2(x - this.player.pos.x, z - this.player.pos.z), this.level.health, carbine, pistol);
     return e;
   }
 
