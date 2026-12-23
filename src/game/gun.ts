@@ -423,26 +423,30 @@ export function buildPistol(loadout: PistolLoadout = BASE_PISTOL): Weapon {
     for (const f of [106,110,143,147]) sk.la("steel", [[10.7,f-0.8],[12.7,f-0.8],[12.7,f+0.8],[10.7,f+0.8],[10.7,f-0.8]], 0x55575a, 0, 2, 0, 24);
     sk.la("steel", [[0,152],[8.8,152],[8.8,153],[0,153]], 0x08090a, 0, 2, 0, 28);
   }
-  if (loadout.optic === "dot" || loadout.optic === "micro") {
-    const micro = loadout.optic === "micro", opticF = 8, width = micro ? 32 : 40;
-    sk.bx("alloy", width+8, 4, 34, 0, 17.8, opticF, 0x414347, 1.2);
-    sk.bx("steel", width, 18, 30, 0, 29, opticF, 0x202326, 2);
-    sk.bx("steel", 1.5, 14, 22, 0, 29, opticF+15, 0x355567, 0.4);
-    sk.bx("steel", 1.5, 14, 22, 0, 29, opticF-15, 0x355567, 0.4);
-    sk.bx("steel", 9, 4, 7, 0, 39, opticF, 0x4a4c50, 1);
+  const reflex = loadout.optic === "dot" || loadout.optic === "micro";
+  const opticF = 8;
+  const opticW = loadout.optic === "micro" ? 19 : 24;
+  const opticH = loadout.optic === "micro" ? 10 : 12;
+  if (reflex) {
+    // Low-profile reflex sight: a slim foot and open four-post hood, not a solid black box.
+    sk.bx("alloy", opticW+9, 3.2, 23, 0, 18.7, opticF, 0x414347, 1.1);
+    sk.bx("steel", 2.2, opticH, 17, -(opticW/2), 27, opticF, 0x272a2d, 0.7);
+    sk.bx("steel", 2.2, opticH, 17, opticW/2, 27, opticF, 0x272a2d, 0.7);
+    for (const f of [opticF-8.5, opticF+8.5]) {
+      sk.bx("steel", opticW+1, 1.8, 1.8, 0, 27+opticH/2, f, 0x3d4043, 0.6);
+      sk.bx("steel", opticW+1, 1.8, 1.8, 0, 27-opticH/2, f, 0x3d4043, 0.6);
+    }
+    sk.bx("steel", 6, 3, 8, 0, 34, opticF, 0x4a4c50, 0.8);
   }
   const bolt = sk.done();
-  if (loadout.optic === "dot" || loadout.optic === "micro") {
-    const opticF = 8, width = loadout.optic === "micro" ? 32 : 40;
-    const glassMat = new THREE.MeshBasicMaterial({ color: 0x86adbc, transparent: true, opacity: 0.14, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
-    for (const f of [opticF-14, opticF+14]) {
-      const pane = new THREE.Mesh(new THREE.PlaneGeometry(width*MM, 15*MM), glassMat);
-      pane.position.set(0,29*MM,-f*MM);
-      pane.userData.gunOrder = 1;
-      bolt.add(pane);
-    }
-    const ret = new THREE.Mesh(new THREE.PlaneGeometry(width*MM, 15*MM), reticle(new THREE.Color(7,0.35,0.18)));
-    ret.position.set(0,29*MM,-(opticF-4)*MM);
+  if (reflex) {
+    const glassMat = new THREE.MeshBasicMaterial({ color: 0x86adbc, transparent: true, opacity: 0.1, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
+    const pane = new THREE.Mesh(new THREE.PlaneGeometry((opticW-3)*MM, (opticH-2)*MM), glassMat);
+    pane.position.set(0,27*MM,-opticF*MM);
+    pane.userData.gunOrder = 1;
+    bolt.add(pane);
+    const ret = new THREE.Mesh(new THREE.PlaneGeometry((opticW-3)*MM, (opticH-2)*MM), reticle(new THREE.Color(7,0.35,0.18)));
+    ret.position.set(0,27*MM,-(opticF-3)*MM);
     ret.userData.gunOrder = 2;
     bolt.add(ret);
   }
@@ -570,18 +574,18 @@ export function buildEagle(loadout: import("./eagle").EagleLoadout): Weapon {
     for (let i=0;i<12;i++) slide.bx("steel", 0.9, 2, 27, -7+i*1.27, 15, 128, 0x3b3e41, 0.35);
   }
 
-  // Reflex units have a real-height hood and upright tinted window, rather than a flat rail plaque.
-  if (loadout.optic === "dot" || loadout.optic === "micro" || loadout.optic === "holo") {
-    const micro = loadout.optic === "micro", holo = loadout.optic === "holo", w = holo ? 38 : micro ? 34 : 42;
-    slide.bx("alloy", w+5, 3.2, 34, 0, 19.7, 7, 0x3d3f43, 1.1);
-    slide.bx("steel", w, holo ? 25 : 20, 31, 0, 31, 7, dark, 2.2);
-    slide.bx("steel", 2, holo ? 18 : 14, holo ? 22 : 18, 0, 32, 21, 0x294656, 0.6);
-    slide.bx("steel", 2, holo ? 18 : 14, holo ? 22 : 18, 0, 32, -7, 0x294656, 0.6);
-    slide.rod("steel", 8.5, 21, 22.8, 0x293640, 0, 29, 28);
-    slide.rod("steel", 8.5, -8.8, -7, 0x293640, 0, 29, 28);
-    slide.bx("steel", 10, 5, 7, 0, 42, 7, 0x414347, 1);
-    slide.bx("steel", 7, 3, 7, 0, 44, 7, 0x77797a, 0.8);
-    slide.bx("steel", 3, 2, 4, 0, 42, 7, 0x5f7658, 0.4);
+  // Compact open reflex sight: slim foot and four narrow supports keep the Eagle silhouette clear.
+  const reflex = loadout.optic === "dot" || loadout.optic === "micro" || loadout.optic === "holo";
+  const reflexW = loadout.optic === "micro" ? 22 : loadout.optic === "holo" ? 28 : 25;
+  const reflexH = loadout.optic === "holo" ? 14 : 12;
+  if (reflex) {
+    slide.bx("alloy", reflexW+5, 2.6, 26, 0, 19.7, 7, 0x3d3f43, 0.9);
+    for (const x of [-reflexW/2, reflexW/2]) slide.bx("steel", 1.7, reflexH, 2, x, 31, 7, 0x34373a, 0.6);
+    for (const f of [-5.5, 19.5]) {
+      slide.bx("steel", reflexW+1, 1.7, 2, 0, 31+reflexH/2, f, 0x3b3e41, 0.5);
+      slide.bx("steel", reflexW+1, 1.7, 2, 0, 31-reflexH/2, f, 0x3b3e41, 0.5);
+    }
+    slide.bx("steel", 7, 3.2, 6, 0, 39, 7, 0x414347, 0.7);
   } else if (loadout.optic === "long" || loadout.optic === "scope") {
     // A properly round scope: tapered bells, raised tube, front/rear glass, rings and capped turrets.
     const magnified = loadout.optic === "scope";
@@ -607,6 +611,18 @@ export function buildEagle(loadout: import("./eagle").EagleLoadout): Weapon {
     slide.bx("steel", 18, 2.2, 7, 0, 18.7, 0, 0x55575a, 0.8);
   }
   const bolt = slide.done();
+  if (reflex) {
+    const paneSize = reflexW - 3;
+    const paneHeight = reflexH - 2;
+    const glass = new THREE.Mesh(new THREE.PlaneGeometry(paneSize*MM, paneHeight*MM), new THREE.MeshBasicMaterial({ color: 0x91b9c8, transparent: true, opacity: 0.11, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+    glass.position.set(0, 31.5*MM, 7*MM);
+    glass.userData.gunOrder = 1;
+    bolt.add(glass);
+    const ret = new THREE.Mesh(new THREE.PlaneGeometry(paneSize*MM, paneHeight*MM), reticle(new THREE.Color(7,0.35,0.18)));
+    ret.position.set(0, 31.5*MM, 4*MM);
+    ret.userData.gunOrder = 2;
+    bolt.add(ret);
+  }
   if (loadout.optic === "long" || loadout.optic === "scope") {
     const magnified = loadout.optic === "scope";
     const rear = magnified ? -49 : -41, front = magnified ? 49 : 41;
