@@ -58,6 +58,27 @@ function GunPreview({ weapon, builds }: { weapon: WeaponId; builds: GunBuilds })
   return <canvas ref={canvas} className="h-full w-full cursor-grab touch-none active:cursor-grabbing" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} aria-label={`Rotatable ${WEAPON_LABEL[weapon]} preview`} />;
 }
 
+function AttachmentThumb({ item }: { item: Attachment }) {
+  const c = item.category;
+  const isSuppressor = item.visual === "suppressor";
+  return <div className="grid h-16 w-24 shrink-0 place-items-center overflow-hidden rounded-sm border border-bone/10 bg-[#0c1114] sm:h-[72px] sm:w-[104px]" aria-hidden="true">
+    <svg viewBox="0 0 120 72" className="h-full w-full" fill="none" stroke="#c7c5bc" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M8 56h104" stroke="#363e41" strokeWidth="1" />
+      {c === "optic" && (item.visual === "scope" ? <g><path d="M29 31h62v10H29zM21 27h13v18H21zM88 25h13v22H88z" fill="#343b3f"/><path d="M41 30v12M78 30v12M54 24v-7h13v7M60 17v-5"/><path d="M58 32l4 4-4 4m4-4h8" stroke="#d0a767"/></g> : item.visual === "holo" ? <g><path d="M35 49h51l-3-8H39zM43 40V20h35v20M47 24h27v12H47z" fill="#353c40"/><path d="M50 29h21M60 25v9"/><circle cx="60" cy="30" r="2" fill="#da6051" stroke="none"/></g> : item.visual === "irons" ? <g><path d="M28 45h64M38 44V28l6-8h8v24M79 44V29h7v15"/><path d="M45 21v6m37 2h4" stroke="#d0a767"/></g> : <g><path d="M34 48h52l-3-7H37zM41 40V22h38v18M46 25h28v12H46z" fill="#343b3f"/><circle cx="60" cy="31" r="2" fill="#de6554" stroke="none"/><path d="M53 22v-3h14v3"/></g>)}
+      {c === "muzzle" && (isSuppressor ? <g><path d="M22 29h75v14H22z" fill="#343b3f"/><path d="M28 27v18m7-16v14m46-14v14m7-16v18"/><path d="M97 32h8v8h-8" stroke="#d0a767"/></g> : item.visual === "flash" ? <g><path d="M31 30h52v12H31z" fill="#343b3f"/><path d="M83 28l11 2v12l-11 2M91 31l8 1v7l-8 1M42 31v10m8-10v10m8-10v10"/></g> : <g><path d="M35 29h48v14H35z" fill="#343b3f"/><path d="M83 27h11v18H83zM44 28v5m12-5v5m12-5v5m-24 9v-5m12 5v-5m12 5v-5"/></g>)}
+      {c === "barrel" && <g><path d="M17 32h86v9H17z" fill="#343b3f"/><path d="M26 29h56v3H26m-4 12h66v3H22"/>{[34,44,54,64,74].map((x)=><path key={x} d={`M${x} 32v9`} stroke="#797c7d"/>)}<path d="M102 34h8v5h-8" stroke="#d0a767"/></g>}
+      {c === "underbarrel" && (item.visual === "bipod" ? <g><path d="M37 24h46v7H37zM54 31l-14 20h8l13-17m6-3 13 20h-8L62 34" fill="#343b3f"/><path d="M36 51h12m27 0h12"/></g> : <g><path d="M38 21h44v8H38zM51 29h18v23H51z" fill="#343b3f"/><path d="M54 35h12m-12 5h12m-12 5h12m-12 5h12"/></g>)}
+      {c === "ammunition" && <g><path d={item.id.includes("mag60")||item.id.includes("mag30")?"M47 17h27l8 36-8 4H47l-8-4z":"M48 23h24l8 30-7 4H47l-7-4z"} fill="#343b3f"/><path d="M48 22h24M46 49h28"/>{[31,38,45].map((y)=><circle key={y} cx="60" cy={y} r="2" stroke="#d0a767"/>)}</g>}
+      {c === "rearGrip" && <g><path d="M45 20h30l-4 33-8 4H51l-7-5z" fill="#343b3f"/>{[28,34,40,46].map((y)=><path key={y} d={`M49 ${y}h21`} stroke={item.id.includes("rubber")?"#d0a767":"#757a7b"}/>)}</g>}
+      {c === "stock" && (item.visual === "no-stock" ? <g><path d="M33 35h54v8H33zM33 31h7v16h-7" fill="#343b3f"/><path d="M87 33v12"/></g> : item.visual === "stock" ? <g><path d="M31 32h40l13 5v7l-14 3H31z" fill="#343b3f"/><path d="M43 35v8m9-8v8m9-8v8"/></g> : <g><path d="M31 32h46l12 5v7l-13 3H31z" fill="#343b3f"/><path d="M39 35h33l8 5-8 4H39z"/></g>)}
+      {c === "laser" && <g><path d="M37 30h44v16H37z" fill="#343b3f"/><path d="M81 34h9v8h-9M28 38h9"/><path d="M18 38h-9m10-5-8-5m8 15-8 5" stroke="#e56b60"/><circle cx="87" cy="38" r="2" fill="#e56b60" stroke="none"/></g>}
+      {c === "trigger" && <g><path d="M43 20h34v9H43zM48 29v17c0 7 7 10 13 6 4-3 3-9-1-10l-5 2" fill="#343b3f"/><path d="M53 37v7m6-5v5"/></g>}
+      {c === "perk" && <g><path d="M44 18h32l8 9v24l-8 5H44l-8-5V27z" fill="#343b3f"/><path d="M60 26l3 8 8 1-6 5 2 8-7-4-7 4 2-8-6-5 8-1z" stroke="#d0a767"/></g>}
+      <path d="M19 58h82" stroke="#687174" strokeWidth="1.3"/>
+    </svg>
+  </div>;
+}
+
 function modLine(a: Attachment) {
   const names: Record<string,string> = {damage:"Damage",range:"Range",accuracy:"Accuracy",recoil:"Recoil Control",mobility:"Mobility",handling:"Handling",reserve:"Reserve Ammo"};
   const parts: string[]=[];
@@ -120,8 +141,10 @@ export function Gunsmith({ builds, onBuildChange, onClose }: { builds: GunBuilds
           </div>
           <div className="min-h-[210px] flex-1 overflow-y-auto border border-bone/15 bg-bone/[.025]">
             <div className="sticky top-0 z-10 flex items-center justify-between bg-[#151b1f] px-3 py-2"><h2 className="font-black uppercase tracking-wide">{CATEGORY_LABEL[category]}</h2><span className="text-xs uppercase text-ash">Choose one · max five total</span></div>
-            <button onClick={()=>{const next={...builds[weapon]};delete next[category];onBuildChange({...builds,[weapon]:next});}} aria-pressed={!builds[weapon][category]} className={cn("flex w-full items-center justify-between border-b border-bone/10 px-3 py-3 text-left",!builds[weapon][category]?"bg-paint/10":"hover:bg-bone/5")}><span><b className="block text-sm uppercase">Default / None</b><small className="text-ash">Keep the factory configuration</small></span><span className="text-xs font-bold uppercase text-paint">{!builds[weapon][category]?"Equipped":"Equip"}</span></button>
-            {rows.map((attachment)=>{const selected=builds[weapon][category]===attachment.id;const full=Object.keys(builds[weapon]).length>=5&&!builds[weapon][category]&&!selected;return <button key={attachment.id} disabled={full} onClick={()=>change(attachment.id)} aria-pressed={selected} className={cn("flex w-full items-center justify-between gap-3 border-b border-bone/10 px-3 py-3 text-left disabled:cursor-not-allowed disabled:opacity-40",selected?"bg-paint/10":"hover:bg-bone/5")}><span className="min-w-0"><b className="block text-sm uppercase">{attachment.name}</b><small className="block truncate text-ash">{modLine(attachment)}</small></span><span className={cn("shrink-0 text-xs font-bold uppercase",selected?"text-paint":"text-ash")}>{selected?"Equipped":"Equip"}</span></button>;})}
+            <button onClick={()=>{const next={...builds[weapon]};delete next[category];onBuildChange({...builds,[weapon]:next});}} aria-pressed={!builds[weapon][category]} className={cn("flex min-h-16 w-full items-center justify-between border-b border-bone/10 px-3 py-3 text-left",!builds[weapon][category]?"bg-paint/10":"hover:bg-bone/5")}><span><b className="block text-sm uppercase">Factory / None</b><small className="text-ash">Keep the original configuration</small></span><span className="text-xs font-bold uppercase text-paint">{!builds[weapon][category]?"Equipped":"Equip"}</span></button>
+            <div className="grid grid-cols-1 gap-2 p-2 sm:grid-cols-2">
+              {rows.map((attachment)=>{const selected=builds[weapon][category]===attachment.id;const full=Object.keys(builds[weapon]).length>=5&&!builds[weapon][category]&&!selected;return <button key={attachment.id} disabled={full} onClick={()=>change(attachment.id)} aria-pressed={selected} className={cn("relative flex min-h-[88px] items-center gap-2 border p-2 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-40",selected?"border-paint bg-paint/10":"border-bone/10 bg-bone/[.025] hover:border-bone/30 hover:bg-bone/5")}><AttachmentThumb item={attachment}/><span className="min-w-0 flex-1"><b className="block text-xs leading-tight font-extrabold uppercase sm:text-sm">{attachment.name}</b><small className="mt-1 block text-[10px] leading-snug text-ash sm:text-xs">{modLine(attachment)}</small><span className={cn("mt-1.5 block text-[9px] font-bold uppercase tracking-widest",selected?"text-paint":"text-ash")}>{selected?"Equipped":"Select"}</span></span></button>;})}
+            </div>
           </div>
           <p className="text-xs leading-relaxed text-ash">Builds save independently for each weapon. Equipped attachments change weapon handling and the live 3D model.</p>
         </div>

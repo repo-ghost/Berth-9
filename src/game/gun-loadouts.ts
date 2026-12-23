@@ -16,7 +16,7 @@ export type CarbineLoadout = {
   optic: "holo" | "scope" | "irons" | "dot";
   barrel: "standard" | "compensator" | "suppressor";
   mag: "standard" | "extended";
-  underbarrel: "laser" | "vertical";
+  underbarrel: "laser" | "vertical" | "none";
 };
 
 export type PistolLoadout = {
@@ -55,7 +55,7 @@ export function carbineMods(loadout: CarbineLoadout): GunMods {
   merge(loadout.optic === "scope" ? { aimed: 0.72, hip: 1.18, raise: 1.14, fov: -7 } : loadout.optic === "irons" ? { aimed: 1.08, raise: 0.93 } : loadout.optic === "dot" ? { aimed: 0.96 } : {});
   merge(loadout.barrel === "compensator" ? { kick: 0.78, hip: 1.04 } : loadout.barrel === "suppressor" ? { kick: 0.9, hip: 0.98 } : {});
   merge(loadout.mag === "extended" ? { size: 10 } : {});
-  merge(loadout.underbarrel === "vertical" ? { kick: 0.86, hip: 0.96 } : { hip: 0.94 });
+  merge(loadout.underbarrel === "vertical" ? { kick: 0.86, hip: 0.96 } : loadout.underbarrel === "laser" ? { hip: 0.94 } : {});
   return mods;
 }
 

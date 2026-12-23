@@ -8,7 +8,7 @@ import type { Player } from "./player";
 import { Soldier, type HitZone, type Motion, type Wardrobe } from "./soldier";
 import type { World } from "./world";
 
-const ENEMY_CARBINE: CarbineLoadout = { optic: "irons", barrel: "standard", mag: "standard", underbarrel: "vertical" };
+const ENEMY_CARBINE: CarbineLoadout = { optic: "irons", barrel: "standard", mag: "standard", underbarrel: "none" };
 const ENEMY_PISTOL: PistolLoadout = { optic: "irons", barrel: "standard", mag: "standard", grip: "standard" };
 
 interface Traits {
