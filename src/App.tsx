@@ -8,6 +8,7 @@ import { Menu } from "./ui/Menu";
 import { Cleared, ControlsSheet, Down, Pause, SettingsSheet } from "./ui/Panels";
 import { Touch } from "./ui/Touch";
 import { Gunsmith } from "./ui/Gunsmith";
+import { TrainingArmory } from "./ui/TrainingArmory";
 
 type SheetName = "settings" | "controls" | "gunsmith" | null;
 
@@ -56,7 +57,8 @@ function Screens({ game, settings, onSettings }: { game: Game; settings: Setting
       {run && <Hud game={game} touch={s.touch} />}
       {run && s.touch && !s.paused && <Touch game={game} />}
       {s.phase === "menu" && <Menu game={game} busy={sheet !== null} onSheet={setSheet} />}
-      {run && s.paused && <Pause game={game} onSheet={setSheet} />}
+      {run && s.paused && !s.armory && <Pause game={game} onSheet={setSheet} />}
+      {run && s.armory && <TrainingArmory game={game} onGunsmith={() => { game.closeTrainingArmory(); setSheet("gunsmith"); }} />}
       {s.phase === "clear" && s.report && <Cleared game={game} report={s.report} />}
       {s.phase === "over" && s.report && <Down game={game} report={s.report} />}
       {sheet === "settings" && <SettingsSheet settings={settings} onChange={onSettings} onClose={() => setSheet(null)} inRun={run} />}

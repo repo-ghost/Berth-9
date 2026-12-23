@@ -58,8 +58,9 @@ export class Enemy {
   /** Weapon loadouts carried by this enemy; the selected one follows its visible weapon. */
   carbine: CarbineLoadout = ENEMY_CARBINE;
   pistol: PistolLoadout = ENEMY_PISTOL;
-  /** Knocked-down enemies draw the stock, no-attachment Desert Eagle. */
+  /** Knocked-down enemies lock one sidearm for their last stand and drop that same pistol. */
   eagle: EagleLoadout = BASE_EAGLE;
+  private downedSlot: 1 | 2 = 2;
   /** Whether the equipped weapon has already been laid on the ground. */
   weaponDropped = false;
   private carbineAmmo = { mag: 30, reserve: 90 };
@@ -104,7 +105,7 @@ export class Enemy {
     this.m = { pos: this.pos, vel: this.vel, yaw: 0, pitch: 0, crouch: 0, downed: 0, aim: 0, kick: 0, jolt: new THREE.Vector3() };
   }
 
-  get equippedSlot() { return this.downed ? 2 : this.kind === "officer" ? 1 : 0; }
+  get equippedSlot() { return this.downed ? this.downedSlot : this.kind === "officer" ? 1 : 0; }
   get equippedAmmo() { return this.equippedSlot === 2 ? this.eagleAmmo : this.equippedSlot === 1 ? this.pistolAmmo : this.carbineAmmo; }
 
   spawn(kind: EnemyKind, x: number, y: number, z: number, yaw: number, health: number, carbine: CarbineLoadout, pistol: PistolLoadout) {
@@ -180,16 +181,18 @@ export class Enemy {
     this.hold = Math.min(this.hold, rand(0.3, 1.1));
   }
 
-  /** Legged: knocked to the ground, fights on with the sidearm until finished. */
+  /** Legged: draw one random sidearm for the last stand and retain it for the eventual drop. */
   enterDowned() {
     if (this.downed || !this.alive) return;
     this.downed = true;
+    this.downedSlot = pick([1, 2] as const);
     this.hp = Math.max(this.hp, Math.round(this.max * 0.25));
     this.path = null;
     this.burst = 0;
     this.charge = 0;
-    this.rest = rand(0.5, 0.9); // a beat to draw the Desert Eagle
-    this.body.armEagle();
+    this.rest = rand(0.5, 0.9);
+    if (this.downedSlot === 2) this.body.armEagle();
+    else this.body.armPistol(true);
   }
 
   update(dt: number, w: Squad) {

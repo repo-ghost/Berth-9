@@ -70,13 +70,13 @@ export function Touch({ game }: { game: Game }) {
   const knob = useRef<HTMLDivElement>(null);
   const stick = useRef<{ id: number; x: number; y: number } | null>(null);
   const gaze = useRef<{ id: number; x: number; y: number } | null>(null);
-  const [state, setState] = useState({ aim: false, nvg: false, ready: false, dark: false, frags: 2 });
+  const [state, setState] = useState({ aim: false, nvg: false, ready: false, dark: false, frags: 2, stationNear: false });
 
   useEffect(() => {
     let old = "";
     return game.onFrame(() => {
       const v = game.view;
-      const next = { aim: v.aiming, nvg: v.nvg, ready: v.ready, dark: game.shown.level.dark, frags: v.frags };
+      const next = { aim: v.aiming, nvg: v.nvg, ready: v.ready, dark: game.shown.level.dark, frags: v.frags, stationNear: v.stationNear };
       const key = JSON.stringify(next);
       if (key === old) return;
       old = key;
@@ -179,7 +179,7 @@ export function Touch({ game }: { game: Game }) {
           <Pad {...pad} name="reload" label="Reload" className="right-[118px] bottom-[140px] size-13" onDown={press("reload")} />
           <Pad {...pad} name="jump" label="Jump" className="right-[42px] bottom-[186px] size-13" onDown={press("jump")} />
           <Pad {...pad} name="swap" label="Change weapon" className="right-[196px] bottom-[96px] size-12" onDown={press("swap")} />
-          <Pad {...pad} name="pickup" label="Pick up weapon" className="right-[248px] bottom-[45px] size-12" onDown={press("pickup")} />
+          <Pad {...pad} name="pickup" label={state.stationNear ? "Use training armory" : "Pick up weapon"} className="right-[248px] bottom-[45px] size-12" onDown={press("pickup")} />
           <Pad {...pad} name="melee" label="Melee" className="right-[122px] bottom-2 size-12" onDown={press("melee")} />
           <Pad {...pad} name="frag" label="Throw frag" className="right-[180px] bottom-[158px] size-12" onDown={press("frag")}>
             <span className="absolute -top-1 -right-1 flex size-5 items-center justify-center rounded-full bg-bone text-xs font-bold text-ink">{state.frags}</span>

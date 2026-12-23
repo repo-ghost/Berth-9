@@ -15,7 +15,7 @@ import type { Box } from "./physics";
 import { Player } from "./player";
 import { Post, type Look } from "./post";
 import { load, store, type Settings } from "./save";
-import { buildWardrobe, Soldier, type HitZone, type Motion } from "./soldier";
+import { buildWardrobe, Soldier, type HitZone, type Motion, type Wardrobe } from "./soldier";
 import { ViewModel, type ClipName, type Cue } from "./viewmodel";
 import { World, type Barrel, type Quality } from "./world";
 
@@ -60,6 +60,7 @@ export interface Shown {
   phase: Phase;
   paused: boolean;
   training: boolean;
+  armory: boolean;
   /** 0 to 1 */
   loading: number;
   loadingText: string;
@@ -105,6 +106,7 @@ export interface View {
   arcs: { x: number; z: number; life: number }[];
   threats: { x: number; y: number; z: number; d: number }[];
   pickup: PickupInfo | null;
+  stationNear: boolean;
 }
 
 export interface PickupInfo {
@@ -131,6 +133,16 @@ interface TrainingHit extends TrainingTarget {
   xHit: number;
   yHit: number;
   zHit: number;
+}
+interface TrainingBot {
+  soldier: Soldier;
+  motion: Motion;
+  centerX: number;
+  centerZ: number;
+  sideX: number;
+  sideZ: number;
+  faceYaw: number;
+  phase: number;
 }
 
 /* ------------------------------------------------------------------ weapons */
@@ -271,6 +283,7 @@ export class Game {
     arcs: [],
     threats: [],
     pickup: null,
+    stationNear: false,
   };
   readonly audio = new Audio();
   readonly input: Input;
@@ -306,6 +319,15 @@ export class Game {
   private training = false;
   private trainingRoot: THREE.Group | null = null;
   private trainingTargets: TrainingTarget[] = [];
+  private stationRoot: THREE.Group | null = null;
+  private stationCollider: Box | null = null;
+  private readonly stationPosition = { x: -3.5, z: 22 };
+  private armorer: { soldier: Soldier; motion: Motion } | null = null;
+  private trainingBot: TrainingBot | null = null;
+  private botEnabled = true;
+  private botMoving = true;
+  private botSpeed = 1.8;
+  private botLaneWidth = 4;
   private score = 0;
   private startScore = 0;
   private best: number;
@@ -429,6 +451,7 @@ export class Game {
       phase: "load",
       paused: false,
       training: false,
+      armory: false,
       loading: 0,
       loadingText: "Starting",
       picked: 1,
@@ -599,6 +622,8 @@ export class Game {
         m: { pos: new THREE.Vector3(), vel: new THREE.Vector3(), yaw: 0, pitch: 0, crouch: 0, downed: 0, aim: 0, kick: 0, jolt: new THREE.Vector3() },
       });
     }
+    this.createTrainingStation(wardrobe);
+    this.createTrainingBot(wardrobe);
 
     await tick("Lights");
     this.post = new Post(this.r, this.quality);
@@ -820,6 +845,7 @@ export class Game {
     if (this.score > this.best) this.keep();
     this.training = false;
     if (this.trainingRoot) this.trainingRoot.visible = false;
+    this.setTrainingStationVisible(false);
     this.input.active = false;
     this.input.release();
     this.input.uncapture();
@@ -840,7 +866,7 @@ export class Game {
     this.direct(picked);
     this.blend = null;
     this.idle(0);
-    if (this.shown.phase !== "load") this.set({ phase: "menu", paused: false, training: false, report: null, best: this.best });
+    if (this.shown.phase !== "load") this.set({ phase: "menu", paused: false, training: false, armory: false, report: null, best: this.best });
   }
 
   /** Adds a small set of paper targets in clear lanes in front of the spawn. */
@@ -920,6 +946,101 @@ export class Game {
       this.scene.add(root);
     }
     this.trainingRoot.visible = true;
+  }
+
+  private createTrainingStation(wardrobe: Wardrobe) {
+    const root = (this.stationRoot = new THREE.Group());
+    root.name = "training-armory-laptop";
+    const metal = new THREE.MeshStandardMaterial({ color: 0x34383a, roughness: 0.7, metalness: 0.5 });
+    const dark = new THREE.MeshStandardMaterial({ color: 0x171a1c, roughness: 0.75, metalness: 0.22 });
+    const wood = new THREE.MeshStandardMaterial({ color: 0x4a4030, roughness: 0.88 });
+    const screen = new THREE.MeshBasicMaterial({ color: 0x39c6b0, toneMapped: false });
+    const place = (mesh: THREE.Mesh, x: number, y: number, z: number) => {
+      mesh.position.set(x, y, z);
+      root.add(mesh);
+      return mesh;
+    };
+    root.position.set(this.stationPosition.x, 0, this.stationPosition.z);
+    place(new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.1, 0.74), wood), 0, 0.95, 0);
+    for (const x of [-0.61, 0.61]) for (const z of [-0.27, 0.27])
+      place(new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.94, 0.07), metal), x, 0.47, z);
+    place(new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.035, 0.32), dark), 0.02, 1.02, 0.04);
+    place(new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.31, 0.045), metal), 0.02, 1.19, -0.11);
+    const display = place(new THREE.Mesh(new THREE.PlaneGeometry(0.39, 0.24), screen), 0.02, 1.19, -0.084);
+    display.rotation.x = -0.04;
+    place(new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.025, 0.2), dark), -0.51, 1.02, 0.06);
+    place(new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.24, 0.33), metal), 0.54, 0.57, -0.02);
+    const ammoCrate = place(new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.22, 0.26), wood), -0.52, 0.12, -0.02);
+    ammoCrate.rotation.y = -0.08;
+    root.visible = false;
+    this.scene.add(root);
+
+    const soldier = new Soldier(wardrobe);
+    soldier.outfit("officer");
+    const x = this.stationPosition.x - 1.15, z = this.stationPosition.z - 0.12;
+    const motion: Motion = {
+      pos: new THREE.Vector3(x, 0, z), vel: new THREE.Vector3(),
+      yaw: Math.atan2(x - this.world.start.x, z - this.world.start.z), pitch: 0,
+      crouch: 0, downed: 0, aim: 0, kick: 0, jolt: new THREE.Vector3(),
+    };
+    soldier.pose(motion, 0);
+    soldier.show(false);
+    this.scene.add(soldier.body, soldier.gun, soldier.shield);
+    this.armorer = { soldier, motion };
+  }
+
+  private createTrainingBot(wardrobe: Wardrobe) {
+    const soldier = new Soldier(wardrobe);
+    soldier.outfit("rifle");
+    const start = this.world.start;
+    const fx = -Math.sin(start.yaw), fz = -Math.cos(start.yaw);
+    const sideX = Math.cos(start.yaw), sideZ = -Math.sin(start.yaw);
+    const centerX = start.x + fx * 22, centerZ = start.z + fz * 22;
+    const motion: Motion = {
+      pos: new THREE.Vector3(centerX, 0, centerZ), vel: new THREE.Vector3(),
+      yaw: Math.atan2(centerX - start.x, centerZ - start.z), pitch: 0,
+      crouch: 0, downed: 0, aim: 0, kick: 0, jolt: new THREE.Vector3(),
+    };
+    soldier.pose(motion, 0);
+    soldier.show(false);
+    this.scene.add(soldier.body, soldier.gun, soldier.shield);
+    this.trainingBot = { soldier, motion, centerX, centerZ, sideX, sideZ, faceYaw: motion.yaw, phase: 0 };
+  }
+
+  private setTrainingStationVisible(visible: boolean) {
+    if (this.stationRoot) this.stationRoot.visible = visible;
+    if (this.armorer) {
+      this.armorer.soldier.show(visible);
+      this.armorer.soldier.gun.visible = false;
+      if (visible) this.armorer.soldier.pose(this.armorer.motion, 0);
+    }
+    if (this.trainingBot) {
+      this.trainingBot.soldier.show(visible && this.botEnabled);
+      if (visible) this.updateTrainingBot(0);
+    }
+    if (visible && !this.stationCollider) {
+      this.stationCollider = this.world.phys.add(this.stationPosition.x, this.stationPosition.z, 1.45, 0.74, 0, 1.05, 0, "wood", { quiet: true });
+    } else if (!visible && this.stationCollider) {
+      this.world.phys.remove(this.stationCollider);
+      this.stationCollider = null;
+    }
+  }
+
+  private updateTrainingBot(dt: number) {
+    const bot = this.trainingBot;
+    if (!this.training || !bot || !this.botEnabled) return;
+    const halfWidth = this.botLaneWidth / 2;
+    let offset = 0, velocity = 0;
+    if (this.botMoving && this.botSpeed > 0) {
+      bot.phase += (dt * this.botSpeed) / Math.max(0.5, halfWidth);
+      offset = Math.sin(bot.phase) * halfWidth;
+      velocity = Math.cos(bot.phase) * this.botSpeed;
+    }
+    bot.motion.pos.set(bot.centerX + bot.sideX * offset, 0, bot.centerZ + bot.sideZ * offset);
+    bot.motion.vel.set(bot.sideX * velocity, 0, bot.sideZ * velocity);
+    bot.motion.yaw = bot.faceYaw;
+    bot.motion.jolt.multiplyScalar(Math.exp(-dt * 8));
+    bot.soldier.pose(bot.motion, dt);
   }
 
   /** Moves the menu's clock to another level. The port relights as the night passes. */
@@ -1064,6 +1185,90 @@ export class Game {
     this.begin(1, true);
   }
 
+  get trainingBotSettings() {
+    return { enabled: this.botEnabled, moving: this.botMoving, speed: this.botSpeed, laneWidth: this.botLaneWidth };
+  }
+  get trainingWeaponSlot() {
+    return this.slot;
+  }
+
+  openTrainingArmory() {
+    if (!this.training || !this.view.stationNear || this.shown.paused) return;
+    this.input.active = false;
+    this.input.release();
+    this.input.uncapture();
+    this.audio.hush(true);
+    this.set({ paused: true, armory: true });
+  }
+
+  closeTrainingArmory() {
+    if (!this.shown.armory) return;
+    this.input.active = true;
+    this.input.capture();
+    this.audio.wake();
+    this.audio.hush(false);
+    this.last = performance.now();
+    this.sample.wait = 0.5;
+    this.set({ paused: false, armory: false });
+  }
+
+  equipTrainingWeapon(slot: 0 | 1 | 2) {
+    if (!this.training) return;
+    this.slot = slot;
+    this.cool = 0;
+    this.bloom = 0;
+    this.vm.reset(slot);
+    this.refreshArmoryReadout();
+  }
+
+  refillTrainingSupplies() {
+    if (!this.training) return;
+    for (let slot=0;slot<3;slot++) this.ammo[slot] = { mag: this.spec(slot).size, reserve: Infinity };
+    this.frags = 8;
+    this.player.hp = this.maxHp;
+    this.refreshArmoryReadout();
+  }
+
+  private refreshArmoryReadout() {
+    const ammo = this.ammo[this.slot];
+    this.view.mag = ammo.mag;
+    this.view.size = this.spec().size;
+    this.view.reserve = ammo.reserve;
+    this.view.weapon = this.weaponName(this.slot);
+    this.view.frags = this.frags;
+    this.view.hp = this.player.hp;
+    this.view.maxHp = this.maxHp;
+    this.set({ armory: true });
+  }
+
+  setTrainingBotEnabled(enabled: boolean) {
+    if (!this.training) return;
+    this.botEnabled = enabled;
+    if (this.trainingBot) {
+      this.trainingBot.soldier.show(enabled);
+      if (enabled) this.updateTrainingBot(0);
+    }
+    this.set({ armory: true });
+  }
+
+  setTrainingBotMoving(moving: boolean) {
+    if (!this.training) return;
+    this.botMoving = moving;
+    this.set({ armory: true });
+  }
+
+  setTrainingBotSpeed(speed: number) {
+    if (!this.training) return;
+    this.botSpeed = clamp(speed, 0.2, 5);
+    this.set({ armory: true });
+  }
+
+  setTrainingBotLaneWidth(width: number) {
+    if (!this.training) return;
+    this.botLaneWidth = clamp(width, 1, 10);
+    this.set({ armory: true });
+  }
+
   /** Same level again with the score it was entered with. */
   retry() {
     this.score = this.startScore;
@@ -1109,8 +1314,13 @@ export class Game {
     this.clock = this.chain = this.chainT = this.slow = this.endT = 0;
     this.ended = "";
     this.waiting = this.training ? 0 : l.total;
-    if (this.training) this.showTrainingTargets();
-    else if (this.trainingRoot) this.trainingRoot.visible = false;
+    if (this.training) {
+      this.showTrainingTargets();
+      this.setTrainingStationVisible(true);
+    } else {
+      if (this.trainingRoot) this.trainingRoot.visible = false;
+      this.setTrainingStationVisible(false);
+    }
     this.spawnIn = 0.2;
     this.cool = this.bloom = this.climb = this.climbTo = this.drift = this.driftTo = this.trauma = 0;
     this.hurtK = this.shock = this.flash = this.roll = this.fall = 0;
@@ -1144,7 +1354,7 @@ export class Game {
     this.audio.play("deploy", { gain: 0.55, bus: "ui" });
     if (l.dark) this.audio.play("nvgOn", { delay: 0.5 });
     if (n > load().reached) store({ reached: n });
-    this.set({ phase: "play", paused: false, training: this.training, level: l, report: null });
+    this.set({ phase: "play", paused: false, training: this.training, armory: false, level: l, report: null });
     this.emit({ type: "level", level: l });
   }
 
@@ -1166,7 +1376,7 @@ export class Game {
     this.audio.hush(false);
     this.last = performance.now();
     this.sample.wait = 0.5;
-    this.set({ paused: false });
+    this.set({ paused: false, armory: false });
   }
 
   private get maxHp() {
@@ -1261,6 +1471,7 @@ export class Game {
     squad.zoom = lerp(1, 0.62, p.ads);
     this.reinforce(dt);
     squad.update(dt);
+    this.updateTrainingBot(dt);
     if (this.nvg || this.level.mix.marksman) this.lasers();
 
     this.fly(dt);
@@ -1493,7 +1704,8 @@ export class Game {
       return next;
     };
     if (input.took("pickup")) {
-      this.tryPickup();
+      if (this.training && this.view.stationNear) this.openTrainingArmory();
+      else this.tryPickup();
       return;
     }
     const pick = input.took("swap") ? cycle(this.slot) : input.took("primary") && this.owned(0) ? 0 : input.took("sidearm") && this.owned(1) ? 1 : input.took("eagle") && this.owned(2) ? 2 : -1;
@@ -1634,7 +1846,11 @@ export class Game {
     const wall = h ? { t: h.t, nx: h.nx, ny: h.ny, nz: h.nz, box: h.box } : null;
     const max = wall ? wall.t : 140;
     const target = this.training ? this.trainingHit(o, d, max) : null;
-    const hit = squad.hit(o, d, target ? target.t : max);
+    const bot = this.training && this.botEnabled ? this.trainingBot : null;
+    const botHit = bot ? bot.soldier.hit(o, d, max) : null;
+    const botFirst = !!botHit && (!target || botHit.t < target.t);
+    const targetFirst = !!target && !botFirst;
+    const hit = squad.hit(o, d, botFirst ? botHit!.t : targetFirst ? target!.t : max);
     const end = new THREE.Vector3();
     if (hit?.blocked) {
       // round sparks off the shield plate: no damage, bearer barely flinches
@@ -1647,6 +1863,13 @@ export class Game {
       const far = hit.t > 45 * (1 + range / 100) ? 0.8 : 1;
       this.landed++;
       this.wound(hit.e, damage * far * (hit.zone === "head" ? HEAD : hit.zone === "limb" ? LIMB : hit.zone === "legs" ? LEGS : 1), hit.zone, hit.joint, end, d, "shot");
+    } else if (botFirst && botHit && bot) {
+      end.copy(o).addScaledVector(d, botHit.t);
+      this.landed++;
+      bot.motion.jolt.addScaledVector(d, -0.045);
+      fx.strike(end, d, false);
+      audio.play("hitBody", { at: end, gain: 0.38, rate: rand(0.92, 1.08) });
+      this.emit({ type: "hit", kill: false, head: botHit.zone === "head" });
     } else if (target) {
       end.set(target.xHit, target.yHit, target.zHit);
       this.landed++;
@@ -2186,6 +2409,7 @@ export class Game {
     v.need = this.need;
     v.ready = this.streak >= this.need;
     v.left = this.waiting + this.squad.alive;
+    v.stationNear = this.training && Math.hypot(p.pos.x - this.stationPosition.x, p.pos.z - this.stationPosition.z) <= 2.35;
     v.score = this.score;
     v.yaw = p.yaw;
     v.ads = p.ads;
@@ -2227,8 +2451,9 @@ export class Game {
     this.canvas.removeEventListener("webglcontextlost", this.lost);
     this.input.dispose();
     this.audio.dispose();
-    if (this.trainingRoot) {
-      this.trainingRoot.traverse((object) => {
+    for (const root of [this.trainingRoot, this.stationRoot]) {
+      if (!root) continue;
+      root.traverse((object) => {
         if (!(object instanceof THREE.Mesh)) return;
         object.geometry.dispose();
         for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
@@ -2236,8 +2461,14 @@ export class Game {
           material.dispose();
         }
       });
-      this.trainingRoot.removeFromParent();
+      root.removeFromParent();
     }
+    this.armorer?.soldier.body.removeFromParent();
+    this.armorer?.soldier.gun.removeFromParent();
+    this.armorer?.soldier.shield.removeFromParent();
+    this.trainingBot?.soldier.body.removeFromParent();
+    this.trainingBot?.soldier.gun.removeFromParent();
+    this.trainingBot?.soldier.shield.removeFromParent();
     this.vm?.dispose();
     this.fx?.dispose();
     this.world?.dispose();
