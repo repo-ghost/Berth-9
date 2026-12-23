@@ -16,6 +16,7 @@ import { Player } from "./player";
 import { Post, type Look } from "./post";
 import { load, store, type Settings } from "./save";
 import { buildWardrobe, Soldier, type HitZone, type Motion, type Wardrobe } from "./soldier";
+import { createTacticalEnemy, type TacticalEnemyModel } from "./createTacticalEnemy";
 import { ViewModel, type ClipName, type Cue } from "./viewmodel";
 import { World, type Barrel, type Quality } from "./world";
 
@@ -407,7 +408,7 @@ export class Game {
 
   private nades: Nade[] = [];
   private jet!: THREE.Mesh;
-  private cast: { s: Soldier; m: Motion }[] = [];
+  private cast: { model: TacticalEnemyModel; m: Motion }[] = [];
   private blend: { from: Env; to: Env; t: number; cast: number } | null = null;
   private stageT = 0;
   private mouse = { x: 0, y: 0, sx: 0, sy: 0 };
@@ -607,18 +608,18 @@ export class Game {
       },
     });
     this.player.place(this.world.start.x, this.world.start.z, this.world.start.yaw);
-    this.squad = new Squad(this.scene, this.world, this.player, this.fx, this.audio, wardrobe, {
+    this.squad = new Squad(this.scene, this.world, this.player, this.fx, this.audio, {
       hurt: (d, from) => this.hurt(d, from),
       stray: (from, d) => this.stray(from, d),
       lob: (from, v) => this.toss(from, v, 2.9, true),
     });
     this.world.onThunder = (delay) => this.audio.play("thunder", { delay, gain: lerp(0.9, 0.4, delay / 2.4) });
     for (let i = 0; i < 3; i++) {
-      const s = new Soldier(wardrobe);
-      s.show(false);
-      this.scene.add(s.body, s.gun);
+      const model = createTacticalEnemy();
+      model.group.visible = false;
+      this.scene.add(model.group);
       this.cast.push({
-        s,
+        model,
         m: { pos: new THREE.Vector3(), vel: new THREE.Vector3(), yaw: 0, pitch: 0, crouch: 0, downed: 0, aim: 0, kick: 0, jolt: new THREE.Vector3() },
       });
     }
@@ -844,6 +845,7 @@ export class Game {
   toMenu() {
     if (this.score > this.best) this.keep();
     this.training = false;
+    this.world?.useTrainingRange(false);
     if (this.trainingRoot) this.trainingRoot.visible = false;
     this.setTrainingStationVisible(false);
     this.input.active = false;
@@ -869,7 +871,7 @@ export class Game {
     if (this.shown.phase !== "load") this.set({ phase: "menu", paused: false, training: false, armory: false, report: null, best: this.best });
   }
 
-  /** Adds a small set of paper targets in clear lanes in front of the spawn. */
+  /** Adds human-silhouette targets downrange in the indoor gallery. */
   private showTrainingTargets() {
     if (!this.trainingRoot) {
       const root = (this.trainingRoot = new THREE.Group());
@@ -916,16 +918,43 @@ export class Game {
         const board = new THREE.Mesh(new THREE.BoxGeometry(width, height, 0.055), new THREE.MeshStandardMaterial({ color: 0x25282a, roughness: 0.88, metalness: 0.12 }));
         board.position.set(0, bottom + height / 2, 0);
         group.add(board);
-        const paper = new THREE.Mesh(new THREE.PlaneGeometry(width - 0.045, height - 0.045), new THREE.MeshBasicMaterial({ color: 0xd8d4c9, toneMapped: false }));
+        const silhouette = document.createElement("canvas");
+        silhouette.width = 160;
+        silhouette.height = 300;
+        const targetCtx = silhouette.getContext("2d");
+        if (targetCtx) {
+          targetCtx.fillStyle = "#c5c5b9";
+          targetCtx.fillRect(0, 0, silhouette.width, silhouette.height);
+          targetCtx.strokeStyle = "#75786f";
+          targetCtx.lineWidth = 3;
+          targetCtx.strokeRect(4, 4, silhouette.width - 8, silhouette.height - 8);
+          targetCtx.fillStyle = "#252b2b";
+          targetCtx.beginPath();
+          targetCtx.arc(80, 34, 16, 0, Math.PI * 2);
+          targetCtx.fill();
+          targetCtx.fillRect(73, 48, 14, 15);
+          targetCtx.beginPath();
+          targetCtx.moveTo(58, 60); targetCtx.lineTo(102, 60); targetCtx.lineTo(112, 151); targetCtx.lineTo(99, 169);
+          targetCtx.lineTo(61, 169); targetCtx.lineTo(48, 151); targetCtx.closePath(); targetCtx.fill();
+          targetCtx.lineCap = "round";
+          targetCtx.lineWidth = 14;
+          targetCtx.beginPath();
+          targetCtx.moveTo(58, 71); targetCtx.lineTo(37, 155);
+          targetCtx.moveTo(102, 71); targetCtx.lineTo(123, 155);
+          targetCtx.moveTo(69, 162); targetCtx.lineTo(62, 276);
+          targetCtx.moveTo(91, 162); targetCtx.lineTo(98, 276);
+          targetCtx.stroke();
+          targetCtx.fillStyle = "#b82e25";
+          targetCtx.beginPath(); targetCtx.arc(80, 105, 8, 0, Math.PI * 2); targetCtx.fill();
+          targetCtx.strokeStyle = "#f1ece0";
+          targetCtx.lineWidth = 2;
+          targetCtx.beginPath(); targetCtx.arc(80, 105, 14, 0, Math.PI * 2); targetCtx.stroke();
+        }
+        const targetTexture = new THREE.CanvasTexture(silhouette);
+        targetTexture.colorSpace = THREE.SRGBColorSpace;
+        const paper = new THREE.Mesh(new THREE.PlaneGeometry(width - 0.045, height - 0.045), new THREE.MeshBasicMaterial({ map: targetTexture, toneMapped: false }));
         paper.position.set(0, bottom + height / 2, 0.03);
         group.add(paper);
-        const rings: [number, number][] = [[0.27,0x171a1b],[0.21,0xe7e1d2],[0.15,0xa52d25],[0.085,0x141719],[0.035,0xe5aa32]];
-        for (let j=0;j<rings.length;j++) {
-          const [radius,color] = rings[j];
-          const circle = new THREE.Mesh(new THREE.CircleGeometry(radius, 28), new THREE.MeshBasicMaterial({ color, toneMapped: false }));
-          circle.position.set(0, 1.43, 0.034 + j * 0.001);
-          group.add(circle);
-        }
         const label = document.createElement("canvas");
         label.width = 192; label.height = 56;
         const ctx = label.getContext("2d");
@@ -1056,18 +1085,22 @@ export class Game {
     this.nvg = LEVELS[n - 1].dark;
     this.nvgAnim = this.nvg ? 1 : 0;
     U.uNvg.value = this.nvg ? 1 : 0;
-    this.cast.forEach(({ s, m }, i) => {
+    this.cast.forEach(({ model, m }, i) => {
       const p = list[i];
       if (!p) {
-        s.show(false);
+        model.group.visible = false;
         return;
       }
-      s.outfit(p.kind);
+      model.group.visible = true;
+      model.setWeapon(p.kind === "marksman" ? 0 : p.kind === "officer" ? 1 : 0);
       m.pos.set(p.x, 0, p.z);
       m.yaw = p.yaw;
       m.aim = p.aim ?? 0;
       m.crouch = p.crouch ?? 0;
       m.pitch = p.pitch ?? 0;
+      model.group.position.copy(m.pos);
+      model.group.rotation.y = m.yaw + Math.PI;
+      model.updateAnimation(0, { mode: m.aim > 0.5 ? "aim" : "idle", crouch: m.crouch, aiming: m.aim > 0.5, pitch: m.pitch });
     });
   }
 
@@ -1108,14 +1141,20 @@ export class Game {
     cam.fov = (2 * Math.atan(Math.tan((STAGE.fov * DEG) / 2) * tall)) / DEG;
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld();
-    for (const [i, { s, m }] of this.cast.entries()) {
-      if (!s.body.visible) continue;
+    for (const [i, { model, m }] of this.cast.entries()) {
+      if (!model.group.visible) continue;
       const w = this.stageT * 0.8 + i * 2;
       m.jolt.set(Math.sin(w) * 0.006, 0, Math.cos(w * 0.7) * 0.006);
       const part = CAST[this.blend ? this.blend.cast - 1 : this.shown.picked - 1][i] ?? CAST[this.shown.picked - 1][i];
       if (part) m.yaw = part.yaw + Math.sin(this.stageT * 0.23 + i * 1.7) * 0.13;
-      s.pose(m, dt);
-      if (this.nvg && m.aim > 0.5) this.beam(s.muzzle, s.aimDir, [0.3, 5, 1.4]);
+      model.group.position.copy(m.pos);
+      model.group.rotation.y = m.yaw + Math.PI;
+      model.updateAnimation(dt, { mode: m.aim > 0.5 ? "aim" : "idle", crouch: m.crouch, aiming: m.aim > 0.5, pitch: m.pitch });
+      if (this.nvg && m.aim > 0.5) {
+        const muzzle = model.getMuzzlePosition(this.a);
+        const aimDir = new THREE.Vector3(-Math.sin(m.yaw) * Math.cos(m.pitch), Math.sin(m.pitch), -Math.cos(m.yaw) * Math.cos(m.pitch)).normalize();
+        this.beam(muzzle, aimDir, [0.3, 5, 1.4]);
+      }
     }
     this.nvgT += dt;
     world.update(dt, cam.position, true);
@@ -1169,6 +1208,7 @@ export class Game {
   /** Starts a normal run from the chosen hour. */
   begin(n: number, training = false) {
     this.training = training;
+    this.world.useTrainingRange(training);
     this.score = 0;
     this.taken = {};
     this.frags = 2;
@@ -1328,7 +1368,7 @@ export class Game {
     this.sorties.length = 0;
     this.jet.visible = false;
     this.hornT = rand(9, 24);
-    for (const c of this.cast) c.s.show(false);
+    for (const c of this.cast) c.model.group.visible = false;
     for (const q of this.nades) this.retire(q);
     this.fx.clear();
     this.world.restock();
@@ -1618,7 +1658,7 @@ export class Game {
     const pitch = this.player.pitch + this.climb;
     for (const e of this.squad.enemies) {
       if (!e.alive || !e.sees) continue;
-      const c = e.body.chest;
+      const c = e.chest;
       const dx = c.x - eye.x;
       const dy = c.y - eye.y;
       const dz = c.z - eye.z;
@@ -1861,8 +1901,9 @@ export class Game {
     } else if (hit) {
       end.copy(o).addScaledVector(d, hit.t);
       const far = hit.t > 45 * (1 + range / 100) ? 0.8 : 1;
+      const multiplier = hit.multiplier ?? (hit.zone === "head" ? HEAD : hit.zone === "limb" ? LIMB : hit.zone === "legs" ? LEGS : 1);
       this.landed++;
-      this.wound(hit.e, damage * far * (hit.zone === "head" ? HEAD : hit.zone === "limb" ? LIMB : hit.zone === "legs" ? LEGS : 1), hit.zone, hit.joint, end, d, "shot");
+      this.wound(hit.e, damage * far * multiplier, hit.zone, hit.joint, end, d, "shot");
     } else if (botFirst && botHit && bot) {
       end.copy(o).addScaledVector(d, botHit.t);
       this.landed++;
@@ -1880,7 +1921,7 @@ export class Game {
       const c = squad.corpse(o, d, max);
       end.copy(o).addScaledVector(d, c ? c.t : max);
       if (c) {
-        c.e.body.shove(c.joint, this.a.copy(d).multiplyScalar(2.6));
+        c.e.shove(c.joint, this.a.copy(d).multiplyScalar(2.6));
         fx.strike(end, d, false);
       } else if (wall) {
         const surface = wall.box?.surface ?? "concrete";
@@ -1922,7 +1963,7 @@ export class Game {
     }
     if (!best) return;
     this.trauma = Math.min(1, this.trauma + 0.35);
-    const c = best.body.chest.clone();
+    const c = best.chest.clone();
     this.audio.play("hitBody", { gain: 0.9 });
     this.wound(best, 150, "body", 6, c, this.dir.clone(), "melee");
   }
@@ -1976,7 +2017,7 @@ export class Game {
     // delaying this until scavenging can miss the end-of-level update entirely.
     if (!e.weaponDropped) {
       e.weaponDropped = true;
-      e.body.releaseWeapon();
+      e.tactical.releaseWeapon();
       this.dropEnemyWeapon(e);
     }
     this.audio.play("kill", { gain: 0.5, bus: "ui", delay: 0.03 });
@@ -2068,13 +2109,13 @@ export class Game {
       this.hurt(o.mine ? Math.min(75, o.damage * 0.4 * k) : Math.min(80, o.damage * 0.55 * k), p);
     }
     for (const e of squad.enemies) {
-      if (!e.body.body.visible) continue;
-      const c = e.body.chest;
+      if (!e.visible) continue;
+      const c = e.chest;
       const r = Math.hypot(c.x - p.x, (c.y - p.y) * 0.5, c.z - p.z);
       if (r > o.radius) continue;
       const out = new THREE.Vector3(c.x - p.x, 0, c.z - p.z).normalize();
       if (!e.alive) {
-        e.body.shove(6, out.multiplyScalar(6 * (1 - r / o.radius)).setY(3.5));
+        e.shove(6, out.multiplyScalar(2.6 * (1 - r / o.radius)));
         continue;
       }
       if (o.walls && !phys.sees(p.x, y, p.z, c.x, c.y, c.z)) continue;
@@ -2337,13 +2378,13 @@ export class Game {
   private scavenge() {
     const p = this.player.pos;
     for (const e of this.squad.enemies) {
-      if (e.alive || !e.body.body.visible || e.deadFor < 0.35) continue;
+      if (e.alive || !e.visible || e.deadFor < 0.35) continue;
       if (!e.weaponDropped) {
         e.weaponDropped = true;
         this.dropEnemyWeapon(e);
       }
       if (!e.loot) continue;
-      const c = e.body.chest;
+      const c = e.chest;
       if (Math.hypot(c.x - p.x, c.z - p.z) > 1.7 || Math.abs(c.y - p.y) > 1.4) continue;
       e.loot = false;
       const a = this.ammo[0];
@@ -2368,7 +2409,7 @@ export class Game {
   private lasers() {
     for (const e of this.squad.enemies) {
       if (!e.alive) continue;
-      const { muzzle, aimDir } = e.body;
+      const { muzzle, aimDir } = e;
       if (e.kind === "marksman" && e.settling) {
         const to = this.a.copy(this.eye).addScaledVector(aimDir, -0.6);
         to.y -= 0.22;
@@ -2470,7 +2511,10 @@ export class Game {
     this.trainingBot?.soldier.gun.removeFromParent();
     this.trainingBot?.soldier.shield.removeFromParent();
     this.vm?.dispose();
+    for (const cast of this.cast) cast.model.dispose();
+    this.cast.length = 0;
     this.fx?.dispose();
+    this.squad?.dispose();
     this.world?.dispose();
     this.post?.dispose();
     this.r.dispose();

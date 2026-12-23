@@ -6,7 +6,8 @@ import type { Fx } from "./fx";
 import type { EnemyKind, Level } from "./levels";
 import { clamp, damp, lerp, pick, rand, Spring, wrapAngle } from "./math";
 import type { Player } from "./player";
-import { Soldier, type HitZone, type Motion, type Wardrobe } from "./soldier";
+import { createTacticalEnemy, raycastTacticalEnemy, type TacticalEnemyModel } from "./createTacticalEnemy";
+import type { HitZone } from "./soldier";
 import type { World } from "./world";
 
 const ENEMY_CARBINE: CarbineLoadout = { optic: "irons", barrel: "standard", mag: "standard", underbarrel: "none" };
@@ -44,8 +45,13 @@ export const TRAITS: Record<EnemyKind, Traits> = {
 export class Enemy {
   readonly pos = new THREE.Vector3();
   readonly vel = new THREE.Vector3();
+  readonly muzzle = new THREE.Vector3();
+  readonly aimDir = new THREE.Vector3(0, 0, -1);
+  readonly chest = new THREE.Vector3();
+  readonly tactical: TacticalEnemyModel;
   kind: EnemyKind = "rifle";
   alive = false;
+  visible = false;
   hp = 0;
   max = 1;
   yaw = 0;
@@ -99,10 +105,15 @@ export class Enemy {
   private lobT = rand(4.5, 8);
   private jx = new Spring(170, 15);
   private jz = new Spring(170, 15);
-  private m: Motion;
+  private corpseOffset = new THREE.Vector3();
+  private corpseVelocity = new THREE.Vector3();
+  private tumbleYaw = 0;
+  private tumbleYawVelocity = 0;
+  private visualHitT = 0;
+  fallRoll = 0;
 
-  constructor(readonly body: Soldier) {
-    this.m = { pos: this.pos, vel: this.vel, yaw: 0, pitch: 0, crouch: 0, downed: 0, aim: 0, kick: 0, jolt: new THREE.Vector3() };
+  constructor(tactical: TacticalEnemyModel) {
+    this.tactical = tactical;
   }
 
   get equippedSlot() { return this.downed ? this.downedSlot : this.kind === "officer" ? 1 : 0; }
@@ -121,7 +132,6 @@ export class Enemy {
     this.eagleAmmo = { mag: Math.max(1, Math.round(rand(eagleSize * 0.45, eagleSize))), reserve: Math.round(rand(eagleSize, eagleSize * 3)) };
     this.reloadT = 0;
     this.weaponDropped = false;
-    this.body.outfit(kind);
     this.pos.set(x, y, z);
     this.vel.set(0, 0, 0);
     this.yaw = yaw;
@@ -133,10 +143,23 @@ export class Enemy {
     this.sees = false;
     this.seen = 0;
     this.unseen = 9;
+    this.headOnly = false;
+    this.pitch = 0;
+    this.walked = 0;
+    this.shotT = 0;
+    this.low = false;
+    this.think = Math.random() * 0.2;
+    this.fragT = rand(5, 9);
+    this.stuck = this.repath = this.wp = 0;
     this.crouch = this.aim = this.kick = this.charge = this.burst = 0;
     this.downed = false;
     this.downedT = 0;
-    this.body.armPistol(false);
+    this.visible = true;
+    this.visualHitT = 0;
+    this.fallRoll = 0;
+    this.tactical.group.visible = true;
+    this.tactical.setShield(kind === "shield");
+    this.tactical.setWeapon(this.equippedSlot);
     this.flank = kind === "shield" ? 0 : Math.random() < 0.5 ? -1 : 1;
     this.suppress = false;
     this.path = null;
@@ -145,7 +168,13 @@ export class Enemy {
     this.rest = rand(0.2, 0.8);
     this.jx.reset();
     this.jz.reset();
-    this.body.pose(this.m, 0.001);
+    this.corpseOffset.set(0, 0, 0);
+    this.corpseVelocity.set(0, 0, 0);
+    this.tumbleYaw = this.tumbleYawVelocity = 0;
+    this.tactical.group.rotation.set(0, this.yaw + Math.PI, 0);
+    // Pool reuse can follow a corpse pose; fully ease the rig back upright before it is shown.
+    this.tactical.updateAnimation(0.5, { mode: "idle", crouch: 0, downed: false, dead: false, aiming: false, pitch: 0, fallRoll: 0 });
+    this.syncVisual(0);
   }
 
   get firing() {
@@ -160,6 +189,7 @@ export class Enemy {
   }
 
   jolt(d: THREE.Vector3, k: number) {
+    this.visualHitT = 0.24;
     // whoever fired is no longer a secret
     this.unseen = Math.min(this.unseen, 0.8);
     this.jx.kick(d.x * k);
@@ -191,8 +221,9 @@ export class Enemy {
     this.burst = 0;
     this.charge = 0;
     this.rest = rand(0.5, 0.9);
-    if (this.downedSlot === 2) this.body.armEagle();
-    else this.body.armPistol(true);
+    this.tactical.setWeapon(this.downedSlot);
+    this.tactical.setShield(false);
+    this.syncVisual(0);
   }
 
   update(dt: number, w: Squad) {
@@ -257,16 +288,82 @@ export class Enemy {
       if (w.camped > 4 && dist > 8 && dist < 26 && Math.random() < level.frag) w.lob(this);
     }
 
-    const m = this.m;
-    m.yaw = this.yaw;
-    m.pitch = this.pitch;
-    m.crouch = this.crouch;
-    m.downed = this.downedT;
-    m.aim = this.aim;
-    m.kick = this.kick;
-    m.jolt.set(this.jx.step(dt), 0, this.jz.step(dt));
-    this.body.detail(dist * (w.zoom ?? 1));
-    this.body.pose(m, dt);
+    this.syncVisual(dt);
+    this.tactical.setDetail(dist * (w.zoom ?? 1));
+  }
+
+  private syncVisual(dt: number, dead = false) {
+    const speed = Math.hypot(this.vel.x, this.vel.z);
+    const mode = this.visualHitT > 0 ? "hit" : this.aim > 0.82 ? "aim" : speed > 3.2 ? "run" : speed > 0.24 ? "walk" : "idle";
+    const sink = dead ? Math.min(Math.max(0, this.deadFor - 14) * 0.35, 0.7) : 0;
+    const joltX = this.jx.step(dt) * 0.35;
+    const joltZ = this.jz.step(dt) * 0.35;
+    this.tactical.group.position.set(this.pos.x + this.corpseOffset.x + joltX, this.pos.y + this.corpseOffset.y - sink, this.pos.z + this.corpseOffset.z + joltZ);
+    this.tactical.group.rotation.y = this.yaw + Math.PI + this.tumbleYaw;
+    this.tactical.group.visible = this.visible;
+    this.tactical.updateAnimation(dt, { mode, speed, crouch: this.crouch, downed: this.downed, dead, fallRoll: this.fallRoll, pitch: this.pitch });
+    if (this.visualHitT > 0) this.visualHitT = Math.max(0, this.visualHitT - dt);
+    const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
+    this.aimDir.set(fx * Math.cos(this.pitch), Math.sin(this.pitch), fz * Math.cos(this.pitch)).normalize();
+    this.tactical.group.updateMatrixWorld(true);
+    this.tactical.getMuzzlePosition(this.muzzle);
+    this.tactical.joints.chest.getWorldPosition(this.chest);
+  }
+
+  flinch() {
+    this.visualHitT = 0.2;
+  }
+
+  /** Release the articulated pose and carry the impact into a light corpse tumble. */
+  collapse(joint: number, push: THREE.Vector3, wide = false) {
+    this.alive = false;
+    this.deadFor = 0;
+    this.visualHitT = 0.24;
+    const lateralImpulse = push.x * Math.cos(this.yaw) - push.z * Math.sin(this.yaw);
+    this.fallRoll = clamp(lateralImpulse * 0.08 + (joint % 2 ? -0.12 : 0.12), -0.7, 0.7) * (wide ? 1.25 : 1);
+    this.corpseVelocity.copy(this.vel).multiplyScalar(0.8).addScaledVector(push, wide ? 0.2 : 0.12);
+    this.tumbleYawVelocity = clamp(lateralImpulse * 0.035 + (joint % 3 - 1) * 0.18, -0.8, 0.8) * (wide ? 1.6 : 1);
+    this.tactical.updateAnimation(0.16, { mode: "hit", dead: true, downed: this.downed, fallRoll: this.fallRoll });
+    this.tactical.group.updateMatrixWorld(true);
+  }
+
+  /** Apply later impacts to the springs while preserving corpse collision and cleanup. */
+  shove(joint: number, push: THREE.Vector3) {
+    this.visualHitT = 0.2;
+    if (this.alive) {
+      this.jx.kick(push.x * 0.3);
+      this.jz.kick(push.z * 0.3);
+      return;
+    }
+    this.corpseVelocity.addScaledVector(push, 0.12);
+    const lateralImpulse = push.x * Math.cos(this.yaw) - push.z * Math.sin(this.yaw);
+    this.tumbleYawVelocity = clamp(this.tumbleYawVelocity + lateralImpulse * 0.04 + (joint % 2 ? -0.12 : 0.12), -1.4, 1.4);
+    this.fallRoll = clamp(this.fallRoll + lateralImpulse * 0.025, -0.85, 0.85);
+  }
+
+  updateCorpseVisual(dt: number) {
+    const step = Math.min(Math.max(0, dt), 0.08);
+    if (step > 0) {
+      this.corpseVelocity.y -= 9.8 * step;
+      this.corpseOffset.addScaledVector(this.corpseVelocity, step);
+      if (this.corpseOffset.y < 0) {
+        this.corpseOffset.y = 0;
+        if (this.corpseVelocity.y < -0.35) this.corpseVelocity.y = -this.corpseVelocity.y * 0.16;
+        else this.corpseVelocity.y = 0;
+        this.corpseVelocity.x *= Math.exp(-8 * step);
+        this.corpseVelocity.z *= Math.exp(-8 * step);
+      }
+      this.tumbleYaw += this.tumbleYawVelocity * step;
+      this.tumbleYawVelocity *= Math.exp(-3.5 * step);
+    }
+    this.syncVisual(dt, true);
+  }
+
+  hit(o: THREE.Vector3, d: THREE.Vector3, max: number): { t: number; zone: HitZone; joint: number; multiplier: number } | null {
+    const hit = raycastTacticalEnemy(this.tactical, o, d, max);
+    if (!hit) return null;
+    const zone: HitZone = hit.zone === "head" ? "head" : hit.zone === "torso" ? "body" : hit.bodyPart === "legs" ? "legs" : "limb";
+    return { t: hit.t, zone, joint: hit.joint, multiplier: hit.multiplier };
   }
 
   private steer(dt: number, w: Squad, dist: number, t: Traits) {
@@ -497,7 +594,6 @@ export class Squad {
     readonly player: Player,
     private fx: Fx,
     private audio: Audio,
-    private wardrobe: Wardrobe,
     private hooks: SquadHooks,
   ) {}
 
@@ -516,23 +612,29 @@ export class Squad {
   clear() {
     for (const e of this.enemies) {
       e.alive = false;
-      e.body.show(false);
+      e.visible = false;
+      e.tactical.group.visible = false;
       e.deadFor = 0;
     }
     this.camped = 0;
   }
 
+  dispose() {
+    for (const e of this.enemies) e.tactical.dispose();
+    this.enemies.length = 0;
+  }
+
   /** Fills a slot with a new hostile somewhere the player cannot see. */
   spawn(kind: EnemyKind) {
-    let e = this.enemies.find((q) => !q.alive && !q.body.body.visible);
+    let e = this.enemies.find((q) => !q.alive && !q.visible);
     if (!e && this.enemies.length >= 18) {
       // recycle the oldest body
       e = this.enemies.filter((q) => !q.alive).sort((a, b) => b.deadFor - a.deadFor)[0];
     }
     if (!e) {
-      const s = new Soldier(this.wardrobe);
-      this.scene.add(s.body, s.gun, s.shield);
-      e = new Enemy(s);
+      const tactical = createTacticalEnemy();
+      this.scene.add(tactical.group);
+      e = new Enemy(tactical);
       this.enemies.push(e);
     }
     const { phys, nav, spawns } = this.world;
@@ -595,14 +697,13 @@ export class Squad {
   }
 
   shot(e: Enemy, landed: boolean, damage: number, supp = false) {
-    const b = e.body;
-    const from = b.muzzle;
+    const from = e.muzzle;
     const dir = this.dir.subVectors(this.eye, from);
     const d = dir.length();
     dir.divideScalar(d);
     const muffled = e.sees ? 0 : 0.6;
     this.audio.play(e.equippedSlot === 2 ? "eagle" : e.kind === "rusher" ? "enemyShotgun" : e.kind === "marksman" ? "enemyLong" : "enemy", { at: from, gain: e.equippedSlot === 2 ? 0.82 : e.kind === "marksman" ? 1.3 : 0.95, rate: rand(0.95, 1.05) * (e.kind === "heavy" ? 0.88 : 1) * (e.downed ? 1.18 : 1) * (e.kind === "officer" ? 1.18 : e.kind === "grenadier" ? 0.92 : e.kind === "pointman" ? 1.12 : 1), echo: 0.4, muffled });
-    this.fx.muzzle(from, b.aimDir, e.kind === "marksman" ? 1.4 : e.kind === "rusher" ? 1.25 : 1);
+    this.fx.muzzle(from, e.aimDir, e.kind === "marksman" ? 1.4 : e.kind === "rusher" ? 1.25 : 1);
     if (landed) {
       const to = this.tmp.copy(this.eye).addScaledVector(dir, -0.4);
       to.y -= 0.3;
@@ -648,12 +749,12 @@ export class Squad {
   }
 
   /** Closest body along a ray. Frontal hits on a shield bearer's plate spark off instead. */
-  hit(o: THREE.Vector3, d: THREE.Vector3, max: number): { e: Enemy; t: number; zone: HitZone; joint: number; blocked?: boolean } | null {
-    let best: { e: Enemy; t: number; zone: HitZone; joint: number; blocked?: boolean } | null = null;
+  hit(o: THREE.Vector3, d: THREE.Vector3, max: number): { e: Enemy; t: number; zone: HitZone; joint: number; multiplier?: number; blocked?: boolean } | null {
+    let best: { e: Enemy; t: number; zone: HitZone; joint: number; multiplier?: number; blocked?: boolean } | null = null;
     for (const e of this.enemies) {
       if (!e.alive) continue;
       const limit = best ? best.t : max;
-      const h = e.body.hit(o, d, limit);
+      const h = e.hit(o, d, limit);
       if (e.kind === "shield" && !e.downed) {  // a legged bearer has dropped the plate
         const fx = -Math.sin(e.yaw);
         const fz = -Math.cos(e.yaw);
@@ -684,17 +785,15 @@ export class Squad {
   corpse(o: THREE.Vector3, d: THREE.Vector3, max: number) {
     let best: { e: Enemy; t: number; joint: number } | null = null;
     for (const e of this.enemies) {
-      if (e.alive || !e.body.body.visible || e.deadFor > 13) continue;
-      const h = e.body.hit(o, d, best ? best.t : max);
+      if (e.alive || !e.visible || e.deadFor > 13) continue;
+      const h = e.hit(o, d, best ? best.t : max);
       if (h) best = { e, t: h.t, joint: h.joint };
     }
     return best;
   }
 
   kill(e: Enemy, joint: number, push: THREE.Vector3, wide = false) {
-    e.alive = false;
-    e.deadFor = 0;
-    e.body.collapse(e.vel, joint, push, wide ? 1 : 0);
+    e.collapse(joint, push, wide);
     this.audio.play("bodyFall", { at: e.pos, gain: 0.8, delay: 0.42, rate: e.kind === "heavy" ? 0.8 : 1 });
   }
 
@@ -706,16 +805,16 @@ export class Squad {
       this.camped = 0;
     } else this.camped += dt;
     let bodies = 0;
-    for (const e of this.enemies) if (!e.alive && e.body.body.visible) bodies++;
+    for (const e of this.enemies) if (!e.alive && e.visible) bodies++;
     for (const e of this.enemies) {
       if (e.alive) e.update(dt, this);
-      else if (e.body.body.visible) {
+      else if (e.visible) {
         e.deadFor += dt * (bodies > 7 ? 3 : 1);
-        if (e.deadFor > 14) {
-          e.body.sink(dt * 0.4);
-          if (e.deadFor > 16) e.body.show(false);
+        e.updateCorpseVisual(dt);
+        if (e.deadFor > 16) {
+          e.visible = false;
+          e.tactical.group.visible = false;
         }
-        e.body.tumble(dt, this.world.phys);
       }
     }
   }
