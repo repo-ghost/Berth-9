@@ -129,13 +129,26 @@ export function Hud({ game, touch }: { game: Game; touch: boolean }) {
         <canvas ref={mid} className="absolute top-1/2 left-1/2 size-[380px] -translate-x-1/2 -translate-y-1/2" aria-hidden="true" />
 
         {pickup && (
-          <div className={cn("absolute left-1/2 -translate-x-1/2 rounded-sm border border-bone/20 bg-ink/85 px-5 py-3 text-center shadow-xl", touch ? "top-[58%] w-[min(82vw,360px)]" : "top-[57%] w-[min(360px,40vw)]")}>
-            <p className="text-xs font-bold tracking-[0.2em] text-paint">WEAPON PICKUP</p>
-            <p className="mt-1 text-xl font-bold font-stretch-semi-expanded">{pickup.name}</p>
-            <p className="text-sm text-bone/75">{pickup.detail || "Standard configuration"}</p>
-            <p className="mt-1 text-sm font-semibold">{pickup.mag} / {pickup.reserve} rounds</p>
-            <p className="mt-1 text-xs text-ash">Drop: {pickup.drop}</p>
-            {!touch && <p className="mt-2 text-sm font-bold text-paint"><Key>{keyLabel(game.input.bind.pickup)}</Key> Pick up</p>}
+          <div className={cn("absolute left-1/2 z-10 w-[min(92vw,390px)] -translate-x-1/2", touch ? "bottom-[21%]" : "bottom-[18%]")}>
+            <div className="relative flex min-h-[84px] items-stretch border border-bone/20 bg-[#111517]/95 text-left shadow-[0_10px_32px_rgba(0,0,0,0.55)] backdrop-blur-md">
+              <div className="w-[3px] shrink-0 bg-paint" />
+              <div className="flex w-[70px] shrink-0 items-center justify-center border-r border-bone/10 bg-bone/[0.04] text-bone/80">
+                <Icon name="weapon" className="size-9" />
+              </div>
+              <div className="min-w-0 flex-1 px-3 py-2">
+                <div className="flex items-center justify-between gap-2 text-[10px] font-bold tracking-[0.18em] text-paint">
+                  <span>GROUND WEAPON</span><span className="text-bone/55">SWAP</span>
+                </div>
+                <p className="mt-0.5 truncate text-lg leading-tight font-bold font-stretch-semi-expanded">{pickup.name}</p>
+                <p className="truncate text-[11px] font-medium tracking-wide text-bone/65">{pickup.detail || "STANDARD CONFIGURATION"} <span className="mx-1 text-paint/70">/</span> {pickup.mag} + {pickup.reserve} ROUNDS</p>
+                <p className="mt-1 truncate text-[10px] font-semibold tracking-wide text-ash">DROPPING: <span className="text-bone/70">{pickup.drop}</span></p>
+              </div>
+              <div className="flex w-[75px] shrink-0 flex-col items-center justify-center gap-1 border-l border-bone/10 bg-black/20 px-2">
+                {!touch ? <Key>{keyLabel(game.input.bind.pickup)}</Key> : <span className="rounded-xs border border-paint/60 px-2 py-0.5 text-[10px] font-bold tracking-widest text-paint">TAP</span>}
+                <span className="text-center text-[9px] font-extrabold tracking-[0.14em] text-bone">PICK UP</span>
+              </div>
+            </div>
+            <div className="flex h-[3px] justify-end bg-bone/10"><div className="w-[26%] bg-paint" /></div>
           </div>
         )}
 
