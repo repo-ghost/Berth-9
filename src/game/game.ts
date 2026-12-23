@@ -5,6 +5,7 @@ import { Squad, TRAITS, type Enemy } from "./enemies";
 import { Fx } from "./fx";
 import { at, Batch, lathe, prism } from "./geo";
 import { buildCarbine, buildEagle, buildFrag, buildPistol, enemyGunMaterial } from "./gun";
+import { BASE_CARBINE, BASE_PISTOL, carbineLabel, carbineLoadoutFor, carbineMods, pistolLabel, pistolLoadoutFor, pistolMods, type CarbineLoadout, type GunMods, type PistolLoadout } from "./gun-loadouts";
 import { DEFAULT_BINDS, Input } from "./input";
 import { levelAt, LEVELS, mixEnv, type EnemyKind, type Env, type Level } from "./levels";
 import { plain, U } from "./materials";
@@ -286,12 +287,14 @@ export class Game {
   private ammo = [...SPECS.map((s) => ({ mag: s.size, reserve: s.reserve })), { mag: 0, reserve: 0 }];
   private slot = 0;
   /** Desert Eagle (slot 2): loadout held, and whether one has been picked up yet */
+  private carbine: CarbineLoadout = BASE_CARBINE;
+  private pistol: PistolLoadout = BASE_PISTOL;
   private eagle: EagleLoadout = BASE_EAGLE;
   private hasCarbine = true;
   private hasPistol = true;
   private hasEagle = false;
   /** Weapons laid on the ground, retaining their magazine and attachments. */
-  private dropped: { root: THREE.Group; slot: number; loadout?: EagleLoadout; mag: number; reserve: number }[] = [];
+  private dropped: { root: THREE.Group; slot: number; loadout: CarbineLoadout | PistolLoadout | EagleLoadout; mag: number; reserve: number }[] = [];
 
   private owned(slot: number) {
     return slot === 0 ? this.hasCarbine : slot === 1 ? this.hasPistol : slot === 2 ? this.hasEagle : false;
@@ -889,10 +892,25 @@ export class Game {
     return this.taken[id] ?? 0;
   }
 
+  private modified(s: Spec, mods: GunMods, extraSize = 0): Spec {
+    const kick = mods.kick ?? 1;
+    return {
+      ...s,
+      size: s.size + (mods.size ?? 0) + extraSize,
+      hip: s.hip * (mods.hip ?? 1),
+      aimed: s.aimed * (mods.aimed ?? 1),
+      raise: s.raise * (mods.raise ?? 1),
+      rate: s.rate * (mods.rate ?? 1),
+      damage: s.damage + (mods.damage ?? 0),
+      fov: clamp(s.fov + (mods.fov ?? 0), 35, 62),
+      kick: [s.kick[0] * kick, s.kick[1] * kick],
+    };
+  }
+
   private spec(i = this.slot): Spec {
     if (i === 2) return eagleSpec(this.eagle);
-    const s = SPECS[i];
-    return i === 0 ? { ...s, size: s.size + this.has("mag") * 10 } : s;
+    if (i === 0) return this.modified(SPECS[0], carbineMods(this.carbine), this.has("mag") * 10);
+    return this.modified(SPECS[1], pistolMods(this.pistol));
   }
 
   /** New run from the chosen hour. */
@@ -903,7 +921,11 @@ export class Game {
     this.streak = 0;
     this.slot = 0;
     this.hasCarbine = this.hasPistol = true;
-    this.ammo = [...SPECS.map((s) => ({ mag: s.size, reserve: s.reserve })), { mag: 0, reserve: 0 }];
+    this.carbine = carbineLoadoutFor();
+    this.pistol = pistolLoadoutFor();
+    this.vm.setCarbine(this.carbine);
+    this.vm.setPistol(this.pistol);
+    this.ammo = [...SPECS.map((s, i) => ({ mag: this.spec(i).size, reserve: s.reserve })), { mag: 0, reserve: 0 }];
     this.eagle = BASE_EAGLE;
     this.hasEagle = false;
     this.clearDropped();
@@ -930,7 +952,7 @@ export class Game {
     const a = this.ammo[0];
     a.mag = this.spec(0).size;
     a.reserve = Math.max(a.reserve, SPECS[0].reserve);
-    this.ammo[1].mag = SPECS[1].size;
+    this.ammo[1].mag = this.spec(1).size;
     this.hasCarbine = this.hasPistol = true;
     if (this.hasEagle) {
       const e = this.ammo[2];
@@ -1440,7 +1462,7 @@ export class Game {
     this.bloom = Math.min(1.5, this.bloom + (s.auto ? 0.16 : 0.42));
     this.trauma = Math.min(1, Math.max(this.trauma, 0.16));
     vm.kick(p.ads);
-    const suppressed = this.slot === 2 && this.eagle.barrel === "suppressor";
+    const suppressed = (this.slot === 0 && this.carbine.barrel === "suppressor") || (this.slot === 1 && this.pistol.barrel === "suppressor") || (this.slot === 2 && this.eagle.barrel === "suppressor");
     audio.play(s.sound, { gain: suppressed ? 0.34 : 0.72, rate: rand(0.97, 1.03), echo: suppressed ? 0.12 : 0.42 });
     if (a.mag > 0 && a.mag <= 5) audio.play("dry", { gain: 0.16 + (5 - a.mag) * 0.04, rate: 1.3 });
     fx.flash(0, muzzle, this.nvg ? 9 : 26);
@@ -1812,15 +1834,20 @@ export class Game {
 
   /* -------------------------------------------------------------- odds and ends */
 
-  /** Drop one weapon with its current ammunition and optional attachment set. */
-  private dropWeapon(slot: number, at: THREE.Vector3, ammo = this.ammo[slot], loadout = slot === 2 ? this.eagle : undefined) {
-    const weapon = slot === 0 ? buildCarbine() : slot === 1 ? buildPistol() : buildEagle(loadout ?? BASE_EAGLE);
+  /** Loadout currently carried in a slot. */
+  private loadout(slot: number): CarbineLoadout | PistolLoadout | EagleLoadout {
+    return slot === 0 ? this.carbine : slot === 1 ? this.pistol : this.eagle;
+  }
+
+  /** Drop one weapon with its current ammunition and complete attachment set. */
+  private dropWeapon(slot: number, at: THREE.Vector3, ammo = this.ammo[slot], loadout = this.loadout(slot)) {
+    const weapon = slot === 0 ? buildCarbine(loadout as CarbineLoadout) : slot === 1 ? buildPistol(loadout as PistolLoadout) : buildEagle(loadout as EagleLoadout);
     const root = weapon.root;
     root.rotation.set(0, Math.random() * TAU, Math.PI / 2);
     root.position.copy(at);
     root.position.y += 0.04;
     this.scene.add(root);
-    const item = { root, slot, ...(slot === 2 ? { loadout: loadout ?? BASE_EAGLE } : {}), mag: ammo.mag, reserve: ammo.reserve };
+    const item = { root, slot, loadout, mag: ammo.mag, reserve: ammo.reserve };
     this.dropped.push(item);
     return item;
   }
@@ -1836,8 +1863,14 @@ export class Game {
     this.dropped.length = 0;
   }
 
-  private weaponName(slot: number, loadout?: EagleLoadout) {
-    return slot === 2 ? loadoutLabel(loadout ?? this.eagle) : this.spec(slot).name;
+  private weaponName(slot: number, loadout = this.loadout(slot)) {
+    return slot === 0 ? carbineLabel(loadout as CarbineLoadout) : slot === 1 ? pistolLabel(loadout as PistolLoadout) : loadoutLabel(loadout as EagleLoadout);
+  }
+
+  private attachmentDetail(slot: number, loadout: CarbineLoadout | PistolLoadout | EagleLoadout) {
+    const label = this.weaponName(slot, loadout);
+    const split = label.indexOf(" · ");
+    return split < 0 ? "" : label.slice(split + 3);
   }
 
   private nearestDrop() {
@@ -1857,7 +1890,7 @@ export class Game {
     const oldSlot = this.slot;
     const replacingHeld = d.slot === oldSlot;
     const replacingStored = !replacingHeld && this.owned(d.slot);
-    const oldLoadout = d.slot === 2 ? this.eagle : undefined;
+    const oldLoadout = this.loadout(d.slot);
     const oldName = this.weaponName(d.slot, oldLoadout);
     const pickedName = this.weaponName(d.slot, d.loadout);
     const yaw = this.player.yaw;
@@ -1869,7 +1902,7 @@ export class Game {
     // If the picked class is already carried, replace that exact copy; only drop
     // the held weapon when the pickup is a duplicate of the weapon currently held.
     if (replacingHeld) {
-      this.dropWeapon(oldSlot, at, { ...this.ammo[oldSlot] }, this.eagle);
+      this.dropWeapon(oldSlot, at, { ...this.ammo[oldSlot] }, this.loadout(oldSlot));
     } else if (replacingStored) {
       const atDrop = d.root.position.clone();
       atDrop.x += 0.18;
@@ -1880,8 +1913,14 @@ export class Game {
     this.dropped.splice(this.dropped.indexOf(d), 1);
     this.setOwned(d.slot, true);
     this.ammo[d.slot] = { mag: d.mag, reserve: d.reserve };
-    if (d.slot === 2) {
-      this.eagle = d.loadout ?? BASE_EAGLE;
+    if (d.slot === 0) {
+      this.carbine = d.loadout as CarbineLoadout;
+      this.vm.setCarbine(this.carbine);
+    } else if (d.slot === 1) {
+      this.pistol = d.loadout as PistolLoadout;
+      this.vm.setPistol(this.pistol);
+    } else {
+      this.eagle = d.loadout as EagleLoadout;
       this.vm.setEagle(this.eagle);
     }
     this.slot = d.slot;
@@ -1960,7 +1999,7 @@ export class Game {
     const h = this.host.clientHeight || window.innerHeight;
     v.hp = p.hp;
     v.maxHp = this.maxHp;
-    v.weapon = this.slot === 2 ? loadoutLabel(this.eagle) : this.spec(this.slot).name;
+    v.weapon = this.weaponName(this.slot);
     v.mag = a.mag;
     v.size = this.spec().size;
     v.reserve = a.reserve;
@@ -1981,7 +2020,7 @@ export class Game {
     const captured = this.input.locked || this.input.free || this.input.touch || this.input.keyLook;
     const d = this.nearestDrop();
     const pickupMode = d ? d.slot === this.slot ? "swap" : this.owned(d.slot) ? "replace" : "add" : "add";
-    v.pickup = d ? { name: this.weaponName(d.slot, d.loadout), detail: d.slot === 2 && d.loadout ? loadoutLabel(d.loadout).replace("Desert Eagle", "").replace(/^ · /, "") : "", mag: d.mag, reserve: d.reserve, drop: pickupMode === "add" ? "" : this.weaponName(d.slot, this.eagle), mode: pickupMode } : null;
+    v.pickup = d ? { name: this.weaponName(d.slot, d.loadout), detail: this.attachmentDetail(d.slot, d.loadout), mag: d.mag, reserve: d.reserve, drop: pickupMode === "add" ? "" : this.weaponName(d.slot, this.loadout(d.slot)), mode: pickupMode } : null;
     v.hint = this.ended ? "" : !captured ? "click" : this.slot === 0 && a.mag === 0 && a.reserve === 0 ? "swap" : !reloading && a.mag <= v.size * 0.25 && a.reserve > 0 ? "reload" : "";
     for (let i = v.arcs.length - 1; i >= 0; i--) if ((v.arcs[i].life -= dt * 0.75) <= 0) v.arcs.splice(i, 1);
     v.threats.length = 0;

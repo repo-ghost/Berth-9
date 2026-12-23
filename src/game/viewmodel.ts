@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { buildArms, gripFrame, type Arms } from "./arms";
 import { buildCarbine, buildEagle, buildFrag, buildPistol, enemyGunMaterial, type Weapon } from "./gun";
 import { BASE_EAGLE, type EagleLoadout } from "./eagle";
+import type { CarbineLoadout, PistolLoadout } from "./gun-loadouts";
 import { clamp, damp, lerp, smooth, Spring, TAU } from "./math";
 import { plain } from "./materials";
 import { GUN_DEPTH } from "./post";
@@ -440,22 +441,24 @@ export class ViewModel {
     return CLIPS[name].length;
   }
 
-  /** Rebuilds the Desert Eagle (slot 2) with a picked-up loadout. */
-  setEagle(loadout: EagleLoadout) {
-    const h = this.weapons[2];
+  private rebuild(slot: number, next: Weapon) {
+    const h = this.weapons[slot];
     if (!h) return;
-    const next = buildEagle(loadout);
     next.root.traverse((o) => this.prime(o, this.gl));
     h.group.remove(h.weapon.root);
     h.group.add(next.root);
     h.weapon = next;
-    if (this.current === 2) this.show(2);
+    if (this.current === slot) this.show(slot);
     for (const m of next.materials) {
       m.envMap = this.envTex;
       m.envMapIntensity = this.envPower;
       m.needsUpdate = true;
     }
   }
+
+  setCarbine(loadout: CarbineLoadout) { this.rebuild(0, buildCarbine(loadout)); }
+  setPistol(loadout: PistolLoadout) { this.rebuild(1, buildPistol(loadout)); }
+  setEagle(loadout: EagleLoadout) { this.rebuild(2, buildEagle(loadout)); }
 
   reset(i: number) {
     this.stop();
