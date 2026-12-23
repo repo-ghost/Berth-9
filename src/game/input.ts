@@ -13,6 +13,7 @@ export type Action =
   | "nvg"
   | "strike"
   | "inspect"
+  | "pickup"
   | "pause";
 
 /** Logical action -> default KeyboardEvent.code. Settings.keys overrides these. */
@@ -34,8 +35,9 @@ export const DEFAULT_BINDS: Record<string, string> = {
   nvg: "KeyN",
   strike: "KeyX",
   inspect: "KeyI",
+  pickup: "KeyF",
   pauseAlt: "KeyP",
-  fire: "KeyF",
+  fire: "",
   aimKey: "KeyE",
 };
 
@@ -278,6 +280,8 @@ export class Input {
     if (code === b.nvg) return "nvg";
     if (code === b.strike) return "strike";
     if (code === b.inspect) return "inspect";
+    if (code === b.eagle) return "eagle";
+    if (code === b.pickup) return "pickup";
     return null;
   }
 
@@ -302,7 +306,8 @@ export class Input {
     this.moveY = y || this.touchMove.y;
     const shiftFamily = b.sprint === "ShiftLeft" || b.sprint === "ShiftRight";
     this.sprint = k.has(b.sprint) || (shiftFamily && (k.has("ShiftLeft") || k.has("ShiftRight"))) || this.touchMove.run;
-    this.fire = this.mouseFire || this.touchFire || k.has(b.fire) || k.has("Enter");
+    const keyboardFire = !!b.fire && b.fire !== b.pickup && k.has(b.fire);
+    this.fire = this.mouseFire || this.touchFire || keyboardFire || k.has("Enter");
     // hold-aim follows the physical bitmask, re-checked every frame: a single
     // stray/missed/chorded mouseup event can no longer drop aim on its own
     if (!this.adsToggle && this.active && (this.locked || this.free)) this.mouseAim = (this.mouseButtons & 2) !== 0;

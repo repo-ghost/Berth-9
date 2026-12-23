@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { Game } from "../game/game";
+import type { Game, PickupInfo } from "../game/game";
 import type { Level } from "../game/levels";
 import { cn } from "../utils/cn";
 import { Icon, Key, keyLabel, number, useGame } from "./bits";
@@ -34,6 +34,7 @@ export function Hud({ game, touch }: { game: Game; touch: boolean }) {
   const [intro, setIntro] = useState<{ id: number; level: Level } | null>(() => ({ id: 0, level: game.shown.level }));
   const [strike, setStrike] = useState({ kills: 0, need: 7 });
   const [hint, setHint] = useState("");
+  const [pickup, setPickup] = useState<PickupInfo | null>(null);
 
   useEffect(() => {
     let n = 0;
@@ -103,6 +104,8 @@ export function Hud({ game, touch }: { game: Game; touch: boolean }) {
       }
       put("strike", `${v.kills}/${v.need}`, () => setStrike({ kills: v.kills, need: v.need }));
       put("hint", v.hint, () => setHint(v.hint));
+      const prompt = v.pickup ? JSON.stringify(v.pickup) : "";
+      put("pickup", prompt, () => setPickup(v.pickup ? { ...v.pickup } : null));
     });
   }, [game]);
 
@@ -113,6 +116,7 @@ export function Hud({ game, touch }: { game: Game; touch: boolean }) {
     [["Left click"], "Fire"],
     [["Right click"], "Aim"],
     [[keyLabel(b.reload)], "Reload"],
+    [[keyLabel(b.pickup)], "Pick up"],
     [[keyLabel(b.frag)], "Frag"],
     [[keyLabel(b.melee)], "Melee"],
   ];
@@ -123,6 +127,17 @@ export function Hud({ game, touch }: { game: Game; touch: boolean }) {
     <div className="over-scene pointer-events-none absolute inset-0 overflow-hidden pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] tabular-nums">
       <div className="relative h-full w-full">
         <canvas ref={mid} className="absolute top-1/2 left-1/2 size-[380px] -translate-x-1/2 -translate-y-1/2" aria-hidden="true" />
+
+        {pickup && (
+          <div className={cn("absolute left-1/2 -translate-x-1/2 rounded-sm border border-bone/20 bg-ink/85 px-5 py-3 text-center shadow-xl", touch ? "top-[58%] w-[min(82vw,360px)]" : "top-[57%] w-[min(360px,40vw)]")}>
+            <p className="text-xs font-bold tracking-[0.2em] text-paint">WEAPON PICKUP</p>
+            <p className="mt-1 text-xl font-bold font-stretch-semi-expanded">{pickup.name}</p>
+            <p className="text-sm text-bone/75">{pickup.detail || "Standard configuration"}</p>
+            <p className="mt-1 text-sm font-semibold">{pickup.mag} / {pickup.reserve} rounds</p>
+            <p className="mt-1 text-xs text-ash">Drop: {pickup.drop}</p>
+            {!touch && <p className="mt-2 text-sm font-bold text-paint"><Key>{keyLabel(game.input.bind.pickup)}</Key> Pick up</p>}
+          </div>
+        )}
 
         {/* where you are */}
         <div className={cn("absolute", touch ? "top-3 left-3" : "top-6 left-6")}>
