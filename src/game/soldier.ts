@@ -66,17 +66,17 @@ interface Outfit {
 }
 
 const OUTFITS: Record<EnemyKind, Outfit> = {
-  // terminal worker: hi-vis torso, orange hard hat, slim build
-  rifle: { top: "#e8b71a", legs: "#46403a", gear: "#3a3a36", hat: "#e07b26", camoTop: false, headgear: "helmet", heavy: false, bulk: 0.92, skin: "#8a6550" },
-  // brawler: maroon hoodie, short and stocky
-  rusher: { top: "#7e2f22", legs: "#2c2824", gear: "#1e1e1e", hat: "#3a2a26", camoTop: false, headgear: "hood", heavy: false, bulk: 1.12, skin: "#8a6550" },
+  // terminal worker: muted safety-yellow torso, ochre hard hat, slim build
+  rifle: { top: "#a8933f", legs: "#46403a", gear: "#3a3a36", hat: "#9a6a3a", camoTop: false, headgear: "helmet", heavy: false, bulk: 0.92, skin: "#8a6550" },
+  // brawler: dusty maroon hoodie, short and stocky
+  rusher: { top: "#6a3a30", legs: "#2c2824", gear: "#1e1e1e", hat: "#3a2a26", camoTop: false, headgear: "hood", heavy: false, bulk: 1.12, skin: "#8a6550" },
   // stalker: slate long coat, balaclava, tall and thin
   marksman: { top: "#3a4250", legs: "#2f343c", gear: "#22262c", hat: "#22252a", camoTop: false, headgear: "balaclava", heavy: false, bulk: 0.94, skin: "#8a6550" },
   heavy: { top: "#2f3336", legs: "#2f3336", gear: "#454947", hat: "#383b39", camoTop: false, headgear: "visor", heavy: true, bulk: 1.18, skin: "#6b4a38" },
   shield: { top: "#394047", legs: "#2c3136", gear: "#20242a", hat: "#23262b", camoTop: false, headgear: "visor", heavy: true, bulk: 1.12, skin: "#8a6550" },
   grenadier: { top: "#6b6c4b", legs: "#55573f", gear: "#3b3a2a", hat: "#4c4d36", camoTop: true, headgear: "cap", heavy: false, bulk: 1.04, skin: "#8a6550" },
-  officer: { top: "#31363f", legs: "#22262d", gear: "#191b1f", hat: "#701d24", camoTop: false, headgear: "beret", heavy: false, bulk: 0.96, skin: "#8a6550" },
-  pointman: { top: "#7a5636", legs: "#3f3a33", gear: "#2a2723", hat: "#54432e", camoTop: false, headgear: "cap", heavy: false, bulk: 0.95, skin: "#8a6550" },
+  officer: { top: "#31363f", legs: "#22262d", gear: "#191b1f", hat: "#6a1f26", camoTop: false, headgear: "beret", heavy: false, bulk: 0.96, skin: "#8a6550" },
+  pointman: { top: "#6f4f33", legs: "#3f3a33", gear: "#2a2723", hat: "#54432e", camoTop: false, headgear: "cap", heavy: false, bulk: 0.95, skin: "#8a6550" },
 };
 
 /**
@@ -86,14 +86,14 @@ const OUTFITS: Record<EnemyKind, Outfit> = {
  */
 const VARIANTS: Record<EnemyKind, Partial<Outfit>[]> = {
   rifle: [
-    { headgear: "helmet", top: "#e8b71a", legs: "#46403a", gear: "#3a3a36", hat: "#e07b26", skin: "#8a6550" },
-    { headgear: "cap", top: "#a8c832", legs: "#3d4438", gear: "#33352f", hat: "#5a6a2e", skin: "#6b4a38" },
+    { headgear: "helmet", top: "#a8933f", legs: "#46403a", gear: "#3a3a36", hat: "#9a6a3a", skin: "#8a6550" },
+    { headgear: "cap", top: "#8a9448", legs: "#3d4438", gear: "#33352f", hat: "#6a7038", skin: "#6b4a38" },
     { headgear: "helmet", top: "#5a5348", legs: "#3a362f", gear: "#2e2c28", hat: "#4a4238", skin: "#c99a74" },
-    { headgear: "cap", top: "#c96a1e", legs: "#40392e", gear: "#36302a", hat: "#7a4a22", skin: "#4e3628" },
+    { headgear: "cap", top: "#9a6a3a", legs: "#40392e", gear: "#36302a", hat: "#6a4a2a", skin: "#4e3628" },
   ],
   rusher: [
-    { headgear: "hood", top: "#7e2f22", legs: "#2c2824", gear: "#1e1e1e", hat: "#3a2a26", skin: "#8a6550" },
-    { headgear: "hood", top: "#6a6a68", legs: "#33302c", gear: "#262422", hat: "#4a4a48", skin: "#a87a5c" },
+    { headgear: "hood", top: "#6a3a30", legs: "#2c2824", gear: "#1e1e1e", hat: "#3a2a26", skin: "#8a6550" },
+    { headgear: "hood", top: "#5a5a56", legs: "#33302c", gear: "#262422", hat: "#4a4a48", skin: "#a87a5c" },
     { headgear: "hood", top: "#222222", legs: "#26221e", gear: "#1a1a1a", hat: "#2c2c2c", skin: "#6b4a38" },
     { headgear: "hood", top: "#55604a", legs: "#33352e", gear: "#24261f", hat: "#41492f", skin: "#c99a74" },
   ],
@@ -118,12 +118,12 @@ const VARIANTS: Record<EnemyKind, Partial<Outfit>[]> = {
     { headgear: "cap", top: "#72573c", legs: "#5a4630", gear: "#423627", hat: "#5c4a31", skin: "#6b4a38" },
   ],
   officer: [
-    { headgear: "beret", top: "#31363f", legs: "#22262d", gear: "#191b1f", hat: "#701d24", skin: "#8a6550" },
+    { headgear: "beret", top: "#31363f", legs: "#22262d", gear: "#191b1f", hat: "#6a1f26", skin: "#8a6550" },
     { headgear: "beret", top: "#4a4540", legs: "#35302c", gear: "#26221e", hat: "#1c1c1e", skin: "#a87a5c" },
     { headgear: "beret", top: "#2e3d5e", legs: "#232c44", gear: "#18203a", hat: "#5a1f28", skin: "#6b4a38" },
   ],
   pointman: [
-    { headgear: "cap", top: "#7a5636", legs: "#3f3a33", gear: "#2a2723", hat: "#54432e", skin: "#8a6550" },
+    { headgear: "cap", top: "#6f4f33", legs: "#3f3a33", gear: "#2a2723", hat: "#54432e", skin: "#8a6550" },
     { headgear: "cap", top: "#4a3826", legs: "#33302a", gear: "#24211c", hat: "#3d2f20", skin: "#c99a74" },
     { headgear: "cap", top: "#4d5248", legs: "#3c4039", gear: "#2a2d28", hat: "#42473e", skin: "#6b4a38" },
   ],
@@ -153,30 +153,31 @@ function sculpt() {
   const off = (a: V3, x: number, y: number, z: number): V3 => [a[0] + x, a[1] + y, a[2] + z];
 
   const body = new Sdf();
-  body.box([0, 1.315, 0.012], [0.156, 0.17, 0.096], 0.085, { bone: CHEST, k: 0.05 });
-  body.box([0, 1.15, 0.012], [0.138, 0.09, 0.09], 0.08, { bone: CHEST, k: 0.05 });
-  body.box([0, 1.03, 0.014], [0.14, 0.09, 0.098], 0.08, { bone: PELVIS, k: 0.05 });
-  body.box([0, 0.955, 0.016], [0.148, 0.085, 0.108], 0.08, { bone: PELVIS, k: 0.04 });
-  body.cone([0, 1.44, 0.012], [0, 1.54, 0.008], 0.085, 0.062, { bone: CHEST, k: 0.05 });
+  // tapered torso: broad chest, narrower waist, slim hips — no slab silhouette
+  body.box([0, 1.315, 0.012], [0.138, 0.17, 0.09], 0.085, { bone: CHEST, k: 0.05 });
+  body.box([0, 1.15, 0.012], [0.118, 0.09, 0.085], 0.08, { bone: CHEST, k: 0.05 });
+  body.box([0, 1.03, 0.014], [0.128, 0.09, 0.09], 0.08, { bone: PELVIS, k: 0.05 });
+  body.box([0, 0.955, 0.016], [0.132, 0.085, 0.1], 0.08, { bone: PELVIS, k: 0.04 });
+  body.cone([0, 1.44, 0.012], [0, 1.54, 0.008], 0.078, 0.058, { bone: CHEST, k: 0.05 });
   for (const s of [0, 1]) {
     const m = s ? 1 : -1;
     const [hip, knee, ank, sh, el, ha] = [HIP, KNEE, ANKLE, SHOULDER, ELBOW, HAND].map((j) => REST[j[s]]);
-    body.ell([m * 0.074, 0.925, 0.062], [0.084, 0.1, 0.078], { bone: PELVIS, k: 0.05 });
-    body.cone([m * 0.05, 1.5, 0.012], [m * 0.165, 1.468, 0.012], 0.042, 0.052, { bone: CHEST, k: 0.05 });
-    body.ell(off(sh, m * 0.004, -0.004, 0), [0.071, 0.078, 0.073], { bone: UARM[s], k: 0.05 });
-    body.cone(sh, el, 0.07, 0.06, { bone: UARM[s], k: 0.03 });
-    body.cone(el, ha, 0.061, 0.047, { bone: FARM[s], k: 0.03 });
-    body.ell(off(mix(el, ha, 0.86), 0, 0, 0), [0.054, 0.04, 0.054], { bone: FARM[s], k: 0.02 });
-    body.cone(off(hip, m * 0.008, -0.03, 0.004), knee, 0.092, 0.066, { bone: THIGH[s], k: 0.05 });
-    body.cone(knee, off(ank, 0, 0.08, 0), 0.065, 0.052, { bone: SHIN[s], k: 0.03 });
-    body.ell(off(mix(knee, ank, 0.34), 0, 0, 0.026), [0.058, 0.11, 0.056], { bone: SHIN[s], k: 0.04 });
-    body.ell(off(ank, 0, 0.14, 0.002), [0.067, 0.046, 0.071], { bone: SHIN[s], k: 0.03 });
+    body.ell([m * 0.074, 0.925, 0.062], [0.076, 0.1, 0.072], { bone: PELVIS, k: 0.05 });
+    body.cone([m * 0.05, 1.5, 0.012], [m * 0.165, 1.468, 0.012], 0.038, 0.048, { bone: CHEST, k: 0.05 });
+    body.ell(off(sh, m * 0.004, -0.004, 0), [0.06, 0.074, 0.068], { bone: UARM[s], k: 0.05 });
+    body.cone(sh, el, 0.062, 0.053, { bone: UARM[s], k: 0.03 });
+    body.cone(el, ha, 0.053, 0.043, { bone: FARM[s], k: 0.03 });
+    body.ell(off(mix(el, ha, 0.86), 0, 0, 0), [0.048, 0.04, 0.048], { bone: FARM[s], k: 0.02 });
+    body.cone(off(hip, m * 0.008, -0.03, 0.004), knee, 0.082, 0.06, { bone: THIGH[s], k: 0.05 });
+    body.cone(knee, off(ank, 0, 0.08, 0), 0.058, 0.047, { bone: SHIN[s], k: 0.03 });
+    body.ell(off(mix(knee, ank, 0.34), 0, 0, 0.026), [0.052, 0.11, 0.052], { bone: SHIN[s], k: 0.04 });
+    body.ell(off(ank, 0, 0.14, 0.002), [0.06, 0.046, 0.067], { bone: SHIN[s], k: 0.03 });
   }
   body.warp = (x, y, z) => {
     const n = noise3(x * 7, y * 7, z * 7);
     const arm = Math.abs(x) > 0.2 ? 1 : 0;
     const joint = Math.max(0, 1 - Math.abs(y - 0.51) / 0.13) + Math.max(0, 1 - Math.abs(y - 0.24) / 0.1) + Math.max(0, 1 - Math.abs(y - 1.2) / 0.2) * arm * 1.5;
-    return Math.sin((arm ? y - Math.abs(x) * 0.6 : y) * 88 + n * 10 + x * 9) * 0.0046 * joint + (noise3(x * 19, y * 13, z * 19) - 0.5) * 0.021 + (noise3(x * 46, y * 38, z * 46) - 0.5) * 0.006;
+    return Math.sin((arm ? y - Math.abs(x) * 0.6 : y) * 88 + n * 10 + x * 9) * 0.0046 * joint + (noise3(x * 19, y * 13, z * 19) - 0.5) * 0.016 + (noise3(x * 46, y * 38, z * 46) - 0.5) * 0.006;
   };
 
   const gear = new Sdf();
@@ -205,11 +206,12 @@ function sculpt() {
   for (const s of [0, 1]) gear.ell(off(REST[KNEE[s]], 0, 0.004, -0.048), [0.055, 0.076, 0.035], { bone: SHIN[s], k: 0.004 });
 
   const head = new Sdf();
-  head.ell([0, 1.69, 0.006], [0.079, 0.106, 0.099], { bone: HEAD, k: 0.03 });
-  head.box([0, 1.642, -0.042], [0.054, 0.058, 0.046], 0.04, { bone: HEAD, k: 0.03 });
-  head.cone([0, 1.5, 0.014], [0, 1.6, 0.008], 0.066, 0.058, { bone: HEAD, k: 0.03 });
+  head.ell([0, 1.69, 0.006], [0.081, 0.11, 0.102], { bone: HEAD, k: 0.03 });
+  head.box([0, 1.642, -0.042], [0.05, 0.06, 0.048], 0.04, { bone: HEAD, k: 0.03 });
+  head.cone([0, 1.5, 0.014], [0, 1.6, 0.008], 0.07, 0.058, { bone: HEAD, k: 0.03 });
   head.ell([0, 1.548, 0.002], [0.09, 0.046, 0.088], { bone: CHEST, k: 0.02 });
-  head.ell([0, 1.665, -0.097], [0.014, 0.024, 0.016], { bone: HEAD, k: 0.012 });
+  head.ell([0, 1.665, -0.1], [0.016, 0.026, 0.02], { bone: HEAD, k: 0.012 });
+  for (const m of [-1, 1]) head.ell([m * 0.082, 1.685, -0.005], [0.013, 0.024, 0.019], { bone: HEAD, k: 0.012 });
   head.warp = (x, y, z) => (y < 1.6 ? Math.sin(y * 210 + noise3(x * 16, y * 16, z * 16) * 9) * 0.0034 : 0) + (noise3(x * 42, y * 42, z * 42) - 0.5) * 0.0035;
 
   const goggles = new Sdf();
@@ -406,34 +408,36 @@ function dress(c: number) {
       for (let i = 0; i < b.ao.length; i++) {
         const [x, y, z] = [b.pos[i * 3], b.pos[i * 3 + 1], b.pos[i * 3 + 2]];
         let tone = o.gear;
-        let finish = 0.5;
+        let finish = 0.6;
         if (key === "body") {
           const top = y > 1.01 || Math.abs(x) > 0.24;
           tone = top ? o.top : o.legs;
-          finish = (top ? o.camoTop : kind === "marksman" || kind === "rifle") ? 1 : 0.6;
+          finish = (top ? o.camoTop : kind === "marksman" || kind === "rifle") ? 1 : 0.65;
         } else if (key === "gear") {
-          if (y > 1.36 && x > -0.08 && z < -0.15) tone = "#8a8570";
+          if (y > 1.36 && x > -0.08 && z < -0.15) tone = "#7d7866";
           if (y < 0.62) {
             tone = "#1b1c1d";
-            finish = 0.1;
+            finish = 0.45;
           }
         } else if (key === "head") {
-          const eyes = y > 1.672 && y < 1.722 && z < -0.06 && Math.abs(x) < 0.062;
-          tone = eyes ? o.skin : kind === "rusher" ? "#2c2926" : "#2a2c2d";
-          finish = eyes ? 0.3 : 0.55;
+          // skin covers the front of the head; hair only on top, back and sides
+          const face = y > 1.58 && y < 1.74 && z < -0.045 && Math.abs(x) < 0.075;
+          const pupil = Math.abs(Math.abs(x) - 0.03) < 0.016 && y > 1.688 && y < 1.712 && z < -0.085;
+          tone = pupil ? "#14100c" : face ? o.skin : kind === "rusher" ? "#2c2926" : "#2a2c2d";
+          finish = pupil ? 0.1 : face ? 0.65 : 0.6;
         } else if (key === "goggles") {
           tone = z < -0.075 ? "#0a0c10" : "#1d1e1f";
           finish = 0;
         } else if (key === "helmet") {
           tone = Math.abs(x) > 0.09 && y < 1.71 ? "#1c1d1e" : z < -0.128 && y > 1.8 ? "#141516" : o.hat;
-          finish = 0.4;
+          finish = 0.62;
         } else if (key === "hood") {
           tone = o.top;
-          finish = 0.6;
+          finish = 0.65;
         } else if (key === "visor") {
           const slot = z < -0.13 && y > 1.683 && y < 1.722;
           tone = slot ? "#06080a" : o.hat;
-          finish = slot ? 0 : 0.3;
+          finish = slot ? 0 : 0.55;
         } else if (key === "cap") {
           tone = z < -0.17 && y < 1.72 ? "#1d1e20" : o.hat;
           finish = 0.65;
@@ -445,10 +449,10 @@ function dress(c: number) {
           finish = 0.7;
         } else if (key === "armour") {
           tone = "#434743";
-          finish = 0.3;
+          finish = 0.5;
         } else {
           tone = y > 0.6 ? "#26282a" : y < 0.022 ? "#0e0e0e" : "#38322a";
-          finish = 0.3;
+          finish = 0.55;
         }
         C.set(tone).multiplyScalar(b.ao[i]);
         pos.push(x, y, z);
