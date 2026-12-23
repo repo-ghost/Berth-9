@@ -399,86 +399,140 @@ export function buildPistol(): Weapon {
  */
 export function buildEagle(loadout: import("./eagle").EagleLoadout): Weapon {
   const mats = banks();
-  const muzzleF = loadout.barrel === "long" ? 138 : loadout.barrel === "threaded" ? 120 : loadout.barrel === "muzzle" ? 121 : 102;
-  const chrome = 0xc9c6bd;
-  const dark = 0x1c1d1f;
-
-  // frame: receiver, grip, trigger guard
-  const k = new Kit(mats);
-  k.pr("poly", [[-82, -10], [96, -10], [96, -22], [84, -25], [32, -27], [26, -31], [-30, -31], [-58, -25], [-84, -16]], 12.5, 2, TAN);
-  const gripCol = loadout.grip === "rubber" ? 0x3a352c : TAN;
-  const gripHalf = loadout.grip === "palm" ? 16.5 : 14.2;
-  k.pr("poly", [[-14, -26], [-64, -22], [-76, -32], [-70, -58], [-88, -118], [-86, -124], [-44, -127], [-36, -121], [-28, -76], [-18, -44]], gripHalf, 5, gripCol);
-  if (loadout.grip === "serrated" || loadout.grip === "rubber") {
-    for (const u of [-46, -68, -90, -112]) k.bx("poly", 29.4, 2, 30, 0, u, -47, 0x2a2721, 0.8, -0.06);
-  }
-  k.pr("poly", [[-12, -24], [-10, -52], [-5, -56], [22, -57], [31, -50], [34, -22]], 5.6, 1.6, TAN, 0, [
-    [[-6, -27], [-4.6, -48], [-2, -51], [20, -52], [26, -46], [28, -27]],
+  const muzzleF = loadout.barrel === "long" ? 144 : loadout.barrel === "threaded" ? 128 : loadout.barrel === "muzzle" ? 126 : 108;
+  const chrome = 0xc9c6bd, bright = 0xe0ded7, dark = 0x202225, black = 0x090a0b;
+  const frame = new Kit(mats);
+  // Alloy frame/dust cover with a rounded, tapered nose and the open trigger guard.
+  frame.pr("poly", [[-84,-10],[96,-10],[98,-17],[89,-23],[42,-26],[31,-31],[-31,-31],[-59,-25],[-84,-17]], 13, 2, TAN);
+  frame.pr("poly", [[-12,-25],[-9,-52],[-5,-57],[23,-57],[32,-51],[35,-23]], 6.5, 1.8, TAN, 0, [
+    [[-6,-28],[-4,-47],[-1,-51],[19,-52],[26,-47],[28,-29]]
   ]);
-  k.pin("steel", 2.2, 12.2, 8, -14, 0x4a4b4e);
-  k.pin("steel", 2.2, 12.2, -52, -14, 0x4a4b4e);
-  k.bx("alloy", 3, 5, 20, -12.6, -11, 16, 0x3e4146, 1);
-  k.bx("alloy", 3, 6, 10, -13, -30, -16, 0x3e4146, 1.2);
+  // Grip with sculpted backstrap, side panels, and texture that changes per grip.
+  const gripCol = loadout.grip === "rubber" ? 0x37342f : loadout.grip === "palm" ? 0x625541 : 0x514637;
+  const gripHalf = loadout.grip === "palm" ? 16.2 : 14.5;
+  frame.pr("poly", [[-14,-26],[-63,-22],[-77,-34],[-72,-58],[-89,-116],[-87,-126],[-43,-131],[-34,-124],[-27,-77],[-17,-44]], gripHalf, 5, gripCol);
+  for (const x of [-gripHalf - 0.8, gripHalf + 0.8]) {
+    frame.bx("poly", 31, 74, 1.8, x, -83, -53, loadout.grip === "rubber" ? 0x242321 : 0x685944, 2.2, 0, 0, -0.12);
+    if (loadout.grip === "serrated" || loadout.grip === "rubber") {
+      for (let i=0;i<7;i++) frame.bx("poly", 27, 1.8, 2.3, x, -51-i*9, -54-i*2.1, 0x242321, 0.7, 0, 0, -0.1);
+    } else if (loadout.grip === "palm") {
+      frame.bx("poly", 20, 58, 2.5, x, -84, -54, 0x78664d, 5, 0, 0, -0.12);
+      for (let i=0;i<5;i++) frame.bx("poly", 20, 1.4, 2.8, x*1.02, -57-i*10, -58-i*1.8, 0x3e362d, 0.6, 0, 0, -0.1);
+    }
+  }
+  // Dust-cover rails, frame flats, and a serrated front strap.
+  frame.bx("alloy", 19, 3.2, 56, 0, -18, 61, 0x55565a, 1.1);
+  frame.bx("alloy", 2.5, 4, 44, 0, -14, 72, 0x737478, 0.8);
+  for (const f of [43,50,57,64,71]) frame.bx("poly", 25.5, 2.1, 2.2, 0, -20.5, f, 0x343434, 0.7, -0.08);
+  // Pins and takedown details.
+  frame.pin("steel",2.4,13.4,8,-14,0x77787a);
+  frame.pin("steel",2.2,13.4,-49,-14,0x77787a);
+  frame.pin("steel",1.8,13.4,27,-14,0x626468);
+  frame.pin("steel",1.6,13.4,-73,-13,0x626468);
+  for (const x of [-14.1,14.1]) {
+    frame.bx("steel", 7, 1.8, 11, x, -12, -28, 0x44464a, 0.8);
+    frame.bx("alloy", 13, 3.2, 6, x*1.07, -8, -33, 0x5a5b5d, 1.1, 0, 0, -0.18);
+    frame.bx("steel", 6, 2.8, 15, x, -17, -5, 0x7a7a78, 1.1);
+  }
   const root = new THREE.Group();
-  root.add(k.done());
+  root.add(frame.done());
 
-  // slide (moves with the barrel): blocky chrome top, serrations, sights
-  const sk = new Kit(mats);
-  sk.pr("steel", [[-94, -9], [-94, 12], [-88, 16], [90, 16], [96, 11], [96, -9]], 13.2, 2.6, chrome);
-  for (let i = 0; i < 7; i++) sk.bx("steel", 26.2, 17, 2, 0, 3, -84 + i * 4.6, 0x9a978f, 0.4, 0.12);
-  sk.bx("steel", 16, 1.4, 36, 4.6, 15.2, 20, 0x8f8c85, 0.3);
-  sk.bx("steel", 1.4, 9, 36, 12.6, 10.5, 20, 0x8f8c85, 0.3);
-  sk.bx("steel", 26, 7, 0.8, 0, 2, 94.4, 0x070707, 0.1);
-  sk.pr("steel", [[82, 14], [92, 14], [90, 21.6], [85, 21.6]], 1.8, 0.4, dark);
-  for (const x of [-7, 7]) sk.pr("steel", [[-90, 14], [-76, 14], [-80, 21.6], [-89, 21.6]], 3.6, 0.5, dark, x);
-  // barrel
-  sk.rod("steel", 7.5, 40, muzzleF, 0x6d6f73, 0, 2, 18);
-  sk.la("steel", [[7.5, muzzleF], [7.5, muzzleF - 10], [0, muzzleF - 10]], 0x070707, 0, 2, 0, 14);
+  // Slide is its own moving assembly. The shaped ejection port is genuinely cut through it.
+  const slide = new Kit(mats);
+  const slideProfile: V2[] = [[-96,-8],[-96,8],[-91,14],[-85,17],[81,17],[93,12],[98,7],[98,-8]];
+  const portHole: V2[] = [[31,5],[35,11],[59,11],[64,7],[61,3],[36,3]];
+  slide.pr("steel", slideProfile, 14.1, 3.2, chrome, 0, [portHole]);
+  // Chamfered slide top and longitudinal rib, interrupted for optics.
+  slide.bx("steel", 20, 2, 142, 0, 17.8, -2, bright, 0.8);
+  for (let i=0;i<11;i++) slide.bx("steel", 1.3, 2.5, 110, -8.8+i*1.76, 19.7, -2, 0x878782, 0.4);
+  // Angled front and rear serrations on both slide flats.
+  for (const x of [-14.5,14.5]) {
+    for (let i=0;i<7;i++) {
+      const f=-84+i*5.1;
+      slide.bx("steel", 1.7, 15, 2.2, x, 2.5, f, 0x777873, 0.55, 0, 0, -0.14);
+    }
+    for (let i=0;i<5;i++) {
+      const f=70+i*4.6;
+      slide.bx("steel", 1.7, 13, 2.1, x, 2, f, 0x8a8881, 0.5, 0, 0, -0.14);
+    }
+    // Slide stop and ambidextrous thumb safety levers.
+    slide.bx("alloy", 5, 4, 12, x, -1, -27, 0x626368, 1.5);
+    slide.bx("steel", 12, 2.8, 8, x*1.08, 9, -39, 0x4c4e51, 1.2, 0, 0, 0.18);
+  }
+  // Barrel visible through the ejection port and extending out the nose.
+  slide.rod("steel", 7.4, 34, muzzleF, 0x707176, 0, 2, 32);
+  slide.la("steel", [[7.4,muzzleF],[7.4,muzzleF-9],[0,muzzleF-9]], black, 0, 2, 0, 28);
+  // Front sight post and two-dot rear notch.
+  slide.bx("steel", 5.2, 10, 5, 0, 22.2, 83, dark, 0.8);
+  slide.bx("steel", 20, 3, 5, 0, 20, 84, 0x343538, 0.8);
+  for (const x of [-6.6,6.6]) slide.bx("steel", 4, 8, 5, x, 22, -87, dark, 0.5);
+  slide.bx("steel", 22, 3, 7, 0, 20, -87, 0x343538, 0.7);
+  // External hammer, spur, beavertail, and rear frame ribs.
+  slide.pr("steel", [[-99,8],[-93,17],[-82,20],[-78,16],[-85,10]], 4.8, 1, 0x44464a, -9);
+  slide.bx("steel", 13, 2.5, 6, -9, 16, -91, 0x5c5e60, 1);
+  slide.bx("alloy", 22, 5, 14, 0, 0, -98, 0x77736b, 2, 0.15);
+
   if (loadout.barrel === "long") {
-    sk.rod("steel", 8.5, 102, 138, 0x6d6f73, 0, 2, 18);
-    sk.bx("steel", 18, 16, 3, 0, 2, 137, dark, 0.6);
+    slide.rod("steel", 8.8, 101, 144, 0x73757a, 0, 2, 32);
+    slide.bx("steel", 19, 16, 2.8, 0, 2, 143, 0x333538, 1);
   } else if (loadout.barrel === "threaded") {
-    for (const f of [108, 114, 120]) sk.bx("steel", 17.4, 17.4, 2.4, 0, 2, f, 0x2c2d30, 0.4);
+    for (const f of [110,115,120,125]) slide.rod("steel", 8.3, f, f+2.2, 0x34363a, 0, 2, 28, 0);
   } else if (loadout.barrel === "muzzle") {
-    sk.bx("steel", 22, 20, 26, 0, 2, 108, dark, 1.2);
-    sk.bx("steel", 24, 22, 2.5, 0, 2, 121, 0x2c2d30, 0.5);
+    slide.bx("steel", 21, 20, 28, 0, 2, 112, dark, 2);
+    slide.bx("steel", 23, 21, 3, 0, 2, 126, 0x4a4b4d, 0.8);
+    for (const x of [-10,10]) for (const u of [-4,5]) slide.bx("steel", 2.4, 5, 11, x, u+2, 112, black, 0.9, 0.15);
   }
-  // optic on top of the slide
+
+  // Optics: compact reflex bodies or a proper 2x tube, objective bells, glass faces, turrets and rings.
   if (loadout.optic === "dot" || loadout.optic === "micro") {
-    const w = loadout.optic === "micro" ? 36 : 44;
-    sk.bx("steel", w, 18, 42, 0, 24, 10, dark, 1.2);
-    sk.bx("alloy", w * 0.6, 3, 30, 0, 17.5, 10, 0x3e4146, 0.6);
-    sk.bx("steel", 4, 9, 4, 0, 24, -20, dark, 0.4);
+    const micro = loadout.optic === "micro", w = micro ? 34 : 42;
+    slide.bx("alloy", w+5, 3.2, 34, 0, 19.7, 7, 0x3d3f43, 1.1);
+    slide.bx("steel", w, 18, 31, 0, 29.2, 7, dark, 2);
+    slide.bx("steel", w-8, 2.5, 3, 0, 28.5, 22, 0x59616a, 0.7);
+    slide.rod("steel", 8.5, 21, 22.8, 0x293640, 0, 29, 28);
+    slide.rod("steel", 8.5, -8.8, -7, 0x293640, 0, 29, 28);
+    slide.bx("steel", 10, 5, 7, 0, 39, 7, 0x414347, 1);
+    slide.bx("steel", 7, 3, 7, 0, 39, 7, 0x77797a, 0.8);
   } else if (loadout.optic === "long") {
-    sk.rod("steel", 11, -25, 35, dark, 0, 27, 16);
-    sk.rod("steel", 14, 32, 44, dark, 0, 27, 16);
-    sk.rod("steel", 13, -36, -26, dark, 0, 27, 16);
-    sk.bx("alloy", 18, 3, 40, 0, 18.5, 5, 0x3e4146, 0.6);
+    slide.rod("steel", 5.7, -36, 34, 0x34373a, 0, 29, 32);
+    slide.rod("steel", 8.6, 31, 45, dark, 0, 29, 32);
+    slide.rod("steel", 8.2, -48, -34, dark, 0, 29, 32);
+    slide.rod("steel", 12.5, 39, 47, 0x3e4246, 0, 29, 32);
+    slide.rod("steel", 11, -51, -43, 0x3e4246, 0, 29, 32);
+    slide.rod("steel", 7.6, 43, 44.5, 0x293640, 0, 29, 32);
+    slide.rod("steel", 6.8, -48.5, -47, 0x293640, 0, 29, 32);
+    // elevation and windage turrets
+    slide.rod("steel", 5.5, -1, 5, 0x515357, 0, 42, 24);
+    slide.la("steel", [[0,-1],[4,-1],[4,5],[0,5]], 0x515357, 11, 29, 2, 24, 0, 0, Math.PI/2);
+    for (const f of [-29,25]) slide.bx("alloy", 16, 3, 20, 0, 20, f, 0x44464a, 1);
   }
-  const bolt = sk.done();
+  const bolt = slide.done();
+  const bead = new THREE.SphereGeometry(0.85*MM, 12, 8);
   const tr = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.25, 2.2, 0.7) });
-  const bead = new THREE.SphereGeometry(0.95 * MM, 8, 6);
-  for (const [x, f] of [[0, 84.8], [-7, -89.4], [7, -89.4]] as const) {
-    const b = new THREE.Mesh(bead, tr);
-    b.position.set(x * MM, 18.6 * MM, -f * MM);
-    bolt.add(b);
+  for (const [x,f] of [[0,84],[-6.6,-87],[6.6,-87]] as const) {
+    const b = new THREE.Mesh(bead,tr); b.position.set(x*MM,22.3*MM,-f*MM); bolt.add(b);
   }
 
-  // magazine: length and baseplate grow with the mag attachment
-  const mk = new Kit(mats);
-  const magEnd = loadout.mag === "heavy" ? -152 : loadout.mag === "l" ? -140 : -124;
-  mk.pr("steel", [[-30, -40], [-62, -36], [-80, magEnd], [-46, magEnd - 3]], 9.4, 1.6, 0x34363a);
-  mk.pr("poly", [[-91, magEnd - 1], [-89, magEnd - 11], [-40, magEnd - 14], [-37, magEnd - 5]], loadout.mag === "heavy" ? 14.5 : 13.4, 2, 0x101011);
-  const mag = mk.done();
+  // Magazine: machined side ribs, witness marks and a loadout-specific flared floorplate.
+  const magazine = new Kit(mats);
+  const magEnd = loadout.mag === "heavy" ? -158 : loadout.mag === "l" ? -144 : -128;
+  magazine.pr("steel", [[-31,-40],[-62,-37],[-81,magEnd],[-47,magEnd-4]], 10.2, 1.8, 0x34363a);
+  magazine.pr("poly", [[-92,magEnd-1],[-91,magEnd-11],[-39,magEnd-15],[-36,magEnd-5]], loadout.mag === "heavy" ? 15 : 13.8, 2, 0x111214);
+  for (const x of [-9.7,9.7]) {
+    for (let i=0;i<8;i++) magazine.bx("steel", 1.5, 9, 52, x, -58-i*9, -60-i*5.7, 0x53555a, 0.5);
+    for (let i=0;i<4;i++) magazine.bx("steel", 2, 2.4, 10, x, -68-i*13, -49-i*9, 0x817450, 0.8);
+  }
+  for (let i=0;i<4;i++) magazine.bx("poly", 29, 1.8, 26, 0, magEnd-5-i*2.3, -67, 0x202123, 0.7);
+  const mag = magazine.done();
 
-  const tk = new Kit(mats);
-  tk.pr("poly", [[-2, -26], [6, -26], [4, -36], [6, -45], [3, -46.4], [-1, -40]], 2.6, 0.7, 0x1c1d1f);
-  const trigger = tk.done();
-  root.add(bolt, mag, trigger);
-  const muzzle = mark(0, 2, muzzleF);
-  const port = mark(12, 14, 20);
-  root.add(muzzle, port);
-  return { root, bolt, mag, trigger, muzzle, port, laser: null, sight: 20.4 * MM, materials: Object.values(mats) };
+  const triggerKit = new Kit(mats);
+  triggerKit.pr("steel", [[-2,-26],[6,-26],[4,-36],[7,-45],[3,-47],[-1,-41]], 2.8, 0.7, 0x252629);
+  triggerKit.bx("steel", 5, 1.8, 8, 0, -29, 3, 0x737476, 0.8);
+  const trigger = triggerKit.done();
+  root.add(bolt,mag,trigger);
+  const muzzle = mark(0,2,muzzleF), port = mark(14,10,48);
+  root.add(muzzle,port);
+  return { root, bolt, mag, trigger, muzzle, port, laser:null, sight:29.2*MM, materials:Object.values(mats) };
 }
 
 /** Rifle carried by the enemy: curved magazine, timber furniture, one merged mesh. Metres, grip at the origin. */
